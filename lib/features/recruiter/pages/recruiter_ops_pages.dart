@@ -142,18 +142,27 @@ class _TalentPoolsVendorsQrPageState extends ConsumerState<TalentPoolsVendorsQrP
 
     return Column(
       children: [
-        Container(
+        Material(
           color: NaukriColors.card,
-          padding: EdgeInsets.symmetric(horizontal: hPad),
-          child: TabBar(
-            controller: _tabCtrl,
-            isScrollable: tier == ScreenTier.mobile,
-            tabAlignment: tier == ScreenTier.mobile ? TabAlignment.start : TabAlignment.fill,
-            tabs: const [
-              Tab(icon: Icon(LucideIcons.users, size: 16), text: 'Talent Pools CRM'),
-              Tab(icon: Icon(LucideIcons.qrCode, size: 16), text: 'QR Walk-In Drives'),
-              Tab(icon: Icon(LucideIcons.rss, size: 16), text: 'Hiring Posts & VCard'),
-            ],
+          child: Container(
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: NaukriColors.hairline)),
+            ),
+            padding: EdgeInsets.symmetric(horizontal: tier == ScreenTier.mobile ? 4 : hPad),
+            child: TabBar(
+              controller: _tabCtrl,
+              isScrollable: tier == ScreenTier.mobile,
+              tabAlignment: tier == ScreenTier.mobile ? TabAlignment.start : TabAlignment.fill,
+              labelColor: NaukriColors.primaryBlue,
+              unselectedLabelColor: NaukriColors.slateText,
+              indicatorColor: NaukriColors.primaryBlue,
+              labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              tabs: const [
+                Tab(text: 'Talent Pools CRM'),
+                Tab(text: 'QR Walk-In Drives'),
+                Tab(text: 'Hiring Posts & VCard'),
+              ],
+            ),
           ),
         ),
         Expanded(
@@ -516,6 +525,15 @@ class _VendorsAndVCardTabState extends ConsumerState<_VendorsAndVCardTab> {
                       IconButton(
                         tooltip: 'Delete Post',
                         onPressed: () async {
+                          final ok = await showNaukriConfirmDialog(
+                            context,
+                            title: 'Delete Employer Post?',
+                            message: 'Permanently delete this employer feed post? Followers will no longer see it.',
+                            confirmLabel: 'Delete Post',
+                            destructive: true,
+                            icon: LucideIcons.trash2,
+                          );
+                          if (!ok) return;
                           await ref.read(recruiterRepositoryProvider).deleteFeedPost(p.id);
                           ref.invalidate(recruiterOrgFeedProvider);
                         },
@@ -647,18 +665,27 @@ class _RecruiterBillingAnalyticsPageState extends ConsumerState<RecruiterBilling
 
     return Column(
       children: [
-        Container(
+        Material(
           color: NaukriColors.card,
-          padding: EdgeInsets.symmetric(horizontal: hPad),
-          child: TabBar(
-            controller: _tabCtrl,
-            isScrollable: tier == ScreenTier.mobile,
-            tabAlignment: tier == ScreenTier.mobile ? TabAlignment.start : TabAlignment.fill,
-            tabs: const [
-              Tab(icon: Icon(LucideIcons.barChart3, size: 16), text: 'Hiring Funnel'),
-              Tab(icon: Icon(LucideIcons.wallet, size: 16), text: 'Plans & Credit Ledger'),
-              Tab(icon: Icon(LucideIcons.building2, size: 16), text: 'Microsite & Reviews'),
-            ],
+          child: Container(
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: NaukriColors.hairline)),
+            ),
+            padding: EdgeInsets.symmetric(horizontal: tier == ScreenTier.mobile ? 4 : hPad),
+            child: TabBar(
+              controller: _tabCtrl,
+              isScrollable: tier == ScreenTier.mobile,
+              tabAlignment: tier == ScreenTier.mobile ? TabAlignment.start : TabAlignment.fill,
+              labelColor: NaukriColors.primaryBlue,
+              unselectedLabelColor: NaukriColors.slateText,
+              indicatorColor: NaukriColors.primaryBlue,
+              labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              tabs: const [
+                Tab(text: 'Hiring Funnel'),
+                Tab(text: 'Plans & Credit Ledger'),
+                Tab(text: 'Microsite & Reviews'),
+              ],
+            ),
           ),
         ),
         Expanded(
@@ -693,33 +720,95 @@ class _HiringFunnelTab extends ConsumerWidget {
         final counts = stages.map((s) => agg[s] ?? 0).toList();
         final totalApps = agg['total'] ?? 0;
         final maxY = (counts.fold<int>(0, (m, v) => v > m ? v : m) + 3).toDouble();
-
         final jobs = jobsAsync.value ?? const [];
+        final shortlistedPct = totalApps == 0 ? 0 : ((counts[1] / totalApps) * 100).round();
+        final avgAppsPerJob = jobs.isEmpty ? '0' : (totalApps / jobs.length).toStringAsFixed(1);
+        final offerHirePct = counts[3] == 0 ? 0 : ((counts[4] / counts[3]) * 100).round();
+
+        final tier = Breakpoints.of(context);
+        final isMobile = tier == ScreenTier.mobile;
 
         return ListView(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.all(isMobile ? 14 : 20),
           children: [
-            Card(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final cols = constraints.maxWidth >= 760 ? 4 : 2;
+                const gap = 10.0;
+                final tileW = (constraints.maxWidth - (gap * (cols - 1))) / cols;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    _AnalyticsKpiBox(width: tileW, label: 'Total Applicants', value: '$totalApps', icon: LucideIcons.users, color: NaukriColors.primaryBlue),
+                    _AnalyticsKpiBox(width: tileW, label: 'Shortlist Conversion', value: '$shortlistedPct%', icon: LucideIcons.checkCircle2, color: NaukriColors.emerald),
+                    _AnalyticsKpiBox(width: tileW, label: 'Avg Applicants / Job', value: avgAppsPerJob, icon: LucideIcons.briefcase, color: NaukriColors.purple),
+                    _AnalyticsKpiBox(width: tileW, label: 'Offer -> Hire Yield', value: '$offerHirePct%', icon: LucideIcons.badgeCheck, color: NaukriColors.coralAccent),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+            Container(
+              decoration: BoxDecoration(
+                color: NaukriColors.card,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: NaukriColors.hairline),
+              ),
               child: Padding(
-                padding: const EdgeInsets.all(18),
+                padding: EdgeInsets.all(isMobile ? 14 : 18),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Live Organization Hiring Funnel', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 6),
+                    SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Text('Live Organization Hiring Funnel', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: NaukriColors.navyInk)),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: NaukriColors.primaryBlueTint,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${jobs.length} active jobs',
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: NaukriColors.primaryBlue),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
                     Text('Total applications tracked: $totalApps across ${jobs.length} jobs', style: const TextStyle(color: NaukriColors.slateText, fontSize: 12.5)),
                     const SizedBox(height: 18),
                     SizedBox(
-                      height: 240,
+                      height: 220,
                       child: BarChart(
                         BarChartData(
                           maxY: maxY,
                           borderData: FlBorderData(show: false),
-                          gridData: const FlGridData(drawVerticalLine: false),
+                          gridData: FlGridData(
+                            drawVerticalLine: false,
+                            getDrawingHorizontalLine: (_) => const FlLine(color: NaukriColors.hairline, strokeWidth: 1, dashArray: [4, 4]),
+                          ),
                           titlesData: FlTitlesData(
                             topTitles: const AxisTitles(),
                             rightTitles: const AxisTitles(),
-                            leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 32)),
+                            leftTitles: AxisTitles(
+                              sideTitles: SideTitles(
+                                showTitles: true,
+                                reservedSize: 28,
+                                getTitlesWidget: (val, _) => Text(
+                                  val.toInt().toString(),
+                                  style: const TextStyle(fontSize: 10.5, color: NaukriColors.mutedText),
+                                ),
+                              ),
+                            ),
                             bottomTitles: AxisTitles(
                               sideTitles: SideTitles(
                                 showTitles: true,
@@ -729,7 +818,7 @@ class _HiringFunnelTab extends ConsumerWidget {
                                   final labels = ['Applied', 'Shortlist', 'Interview', 'Offered', 'Hired'];
                                   return Padding(
                                     padding: const EdgeInsets.only(top: 6),
-                                    child: Text(labels[idx], style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                                    child: Text(labels[idx], style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: NaukriColors.slateText)),
                                   );
                                 },
                               ),
@@ -741,9 +830,9 @@ class _HiringFunnelTab extends ConsumerWidget {
                               barRods: [
                                 BarChartRodData(
                                   toY: counts[i].toDouble(),
-                                  width: 28,
+                                  width: isMobile ? 22 : 30,
                                   color: i == 4 ? NaukriColors.emerald : NaukriColors.primaryBlue,
-                                  borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                                  borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
                                 ),
                               ],
                             );
@@ -755,16 +844,82 @@ class _HiringFunnelTab extends ConsumerWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-            const Text('Per-Requisition Performance', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 8),
+            const SizedBox(height: 18),
+            const Text('Per-Requisition Performance', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: NaukriColors.navyInk)),
+            const SizedBox(height: 10),
             ...jobs.map((j) {
-              return Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  title: Text(j.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text('${j.status.toUpperCase()} · Views: ${j.viewsCount} · Applicants: ${j.applicantsCount}'),
-                  trailing: Chip(label: Text('${j.openingsCount} Openings')),
+              final ratio = j.viewsCount > 0 ? (j.applicantsCount / j.viewsCount).clamp(0.0, 1.0) : 0.0;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: NaukriColors.card,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: NaukriColors.hairline),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            j.title,
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: NaukriColors.navyInk),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: NaukriColors.primaryBlueTint,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${j.openingsCount} Openings',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: NaukriColors.primaryBlue),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: j.status == 'active' ? NaukriColors.emeraldTint : NaukriColors.surfaceSoft,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            j.status.toUpperCase(),
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: j.status == 'active' ? NaukriColors.emerald : NaukriColors.slateText,
+                            ),
+                          ),
+                        ),
+                        Text('Views: ${j.viewsCount}', style: const TextStyle(fontSize: 12, color: NaukriColors.slateText, fontWeight: FontWeight.w600)),
+                        Text('Applicants: ${j.applicantsCount}', style: const TextStyle(fontSize: 12, color: NaukriColors.navyInk, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: ratio > 0 ? ratio : 0.04,
+                        minHeight: 5,
+                        backgroundColor: NaukriColors.surfaceSoft,
+                        color: NaukriColors.primaryBlue,
+                      ),
+                    ),
+                  ],
                 ),
               );
             }),
@@ -784,57 +939,100 @@ class _BillingLedgerTab extends ConsumerWidget {
     final creditsAsync = ref.watch(recruiterCreditsProvider);
     final credits = creditsAsync.value;
 
+    final tier = Breakpoints.of(context);
+    final isMobile = tier == ScreenTier.mobile;
+
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(isMobile ? 14 : 20),
       children: [
         if (credits != null)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Wrap(
-                spacing: 16,
-                runSpacing: 10,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth >= 760 ? 5 : 2;
+              const gap = 10.0;
+              final tileW = (constraints.maxWidth - (gap * (cols - 1))) / cols;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
                 children: [
-                  Chip(label: Text('Job Posts: ${credits.jobPost}')),
-                  Chip(label: Text('Hot Vacancy: ${credits.hotVacancy}')),
-                  Chip(label: Text('Resdex Unlocks: ${credits.resdexUnlock}')),
-                  Chip(label: Text('NVites: ${credits.nvite}')),
-                  Chip(label: Text('AI Match: ${credits.aiMatch}')),
+                  _AnalyticsKpiBox(width: tileW, label: 'Job Posts', value: '${credits.jobPost}', icon: LucideIcons.briefcase, color: NaukriColors.primaryBlue),
+                  _AnalyticsKpiBox(width: tileW, label: 'Hot Vacancy', value: '${credits.hotVacancy}', icon: LucideIcons.flame, color: NaukriColors.coralAccent),
+                  _AnalyticsKpiBox(width: tileW, label: 'Resdex Unlocks', value: '${credits.resdexUnlock}', icon: LucideIcons.unlock, color: NaukriColors.emerald),
+                  _AnalyticsKpiBox(width: tileW, label: 'NVites', value: '${credits.nvite}', icon: LucideIcons.send, color: NaukriColors.purple),
+                  _AnalyticsKpiBox(width: tileW, label: 'AI Match', value: '${credits.aiMatch}', icon: LucideIcons.sparkles, color: NaukriColors.primaryBlue),
                 ],
-              ),
-            ),
+              );
+            },
           ),
-        const SizedBox(height: 16),
-        const Text('Available Recruiter & Resdex Plans', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 8),
+        const SizedBox(height: 18),
+        const Text('Available Recruiter & Resdex Plans', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: NaukriColors.navyInk)),
+        const SizedBox(height: 10),
         ref.watch(recruiterPlansProvider).when(
           loading: () => const NaukriListSkeleton(padding: EdgeInsets.zero),
           error: (e, _) => Text('$e'),
           data: (plans) {
             return Column(
               children: plans.map((p) {
-                return Card(
+                final priceLabel = NaukriFormatters.formatSingleCtcInr((p['price_inr'] as num?) ?? 0);
+                return Container(
+                  width: double.infinity,
                   margin: const EdgeInsets.only(bottom: 10),
-                  child: ListTile(
-                    title: Text('${p['name']} (${NaukriFormatters.formatSingleCtcInr((p['price_inr'] as num?) ?? 0)})', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(p['description']?.toString() ?? ''),
-                    trailing: FilledButton(
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Contact Super Admin Credit Top-Up or enterprise billing desk to activate plan.')),
-                        );
-                      },
-                      child: const Text('Request Plan'),
-                    ),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: NaukriColors.card,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: NaukriColors.hairline),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${p['name']}',
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: NaukriColors.navyInk),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: NaukriColors.emeraldTint,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              priceLabel,
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: NaukriColors.emerald),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if ((p['description']?.toString() ?? '').isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(p['description'].toString(), style: const TextStyle(fontSize: 12.5, color: NaukriColors.slateText)),
+                      ],
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton(
+                          onPressed: () {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Contact Super Admin Credit Top-Up or enterprise billing desk to activate plan.')),
+                            );
+                          },
+                          child: const Text('Request Plan'),
+                        ),
+                      ),
+                    ],
                   ),
                 );
               }).toList(),
             );
           },
         ),
-        const SizedBox(height: 16),
-        const Text('Credit Transaction Ledger', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 8),
+        const SizedBox(height: 18),
+        const Text('Credit Transaction Ledger', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: NaukriColors.navyInk)),
+        const SizedBox(height: 10),
         ref.watch(recruiterCreditLedgerProvider(orgId)).when(
           loading: () => const NaukriListSkeleton(padding: EdgeInsets.zero),
           error: (e, _) => Text('$e'),
@@ -843,15 +1041,55 @@ class _BillingLedgerTab extends ConsumerWidget {
             return Column(
               children: entries.map((e) {
                 final delta = (e['delta'] as num?)?.toInt() ?? 0;
-                return Card(
-                  child: ListTile(
-                    dense: true,
-                    leading: Icon(
-                      delta >= 0 ? LucideIcons.trendingUp : LucideIcons.activity,
-                      color: delta >= 0 ? NaukriColors.emerald : NaukriColors.coralAccent,
-                    ),
-                    title: Text('${e['credit_type'].toString().toUpperCase()} (${delta >= 0 ? '+$delta' : '$delta'})'),
-                    subtitle: Text('${e['reason'] ?? ''} · Balance after: ${e['balance_after']}'),
+                final positive = delta >= 0;
+                final badgeColor = positive ? NaukriColors.emerald : NaukriColors.coralAccent;
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: NaukriColors.card,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: NaukriColors.hairline),
+                  ),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 17,
+                        backgroundColor: badgeColor.withValues(alpha: 0.12),
+                        child: Icon(
+                          positive ? LucideIcons.trendingUp : LucideIcons.activity,
+                          size: 16,
+                          color: badgeColor,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              e['credit_type'].toString().toUpperCase(),
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: NaukriColors.navyInk),
+                            ),
+                            Text(
+                              '${e['reason'] ?? ''} · Balance after: ${e['balance_after']}',
+                              style: const TextStyle(fontSize: 12, color: NaukriColors.slateText),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: badgeColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          positive ? '+$delta' : '$delta',
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: badgeColor),
+                        ),
+                      ),
+                    ],
                   ),
                 );
               }).toList(),
@@ -999,6 +1237,54 @@ class _MicrositeReviewsTabState extends ConsumerState<_MicrositeReviewsTab> {
           },
         ),
       ],
+    );
+  }
+}
+
+class _AnalyticsKpiBox extends StatelessWidget {
+  const _AnalyticsKpiBox({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+    this.width = 200,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color color;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: NaukriColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: NaukriColors.hairline),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 17,
+            backgroundColor: color.withValues(alpha: 0.12),
+            child: Icon(icon, size: 17, color: color),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: color)),
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: NaukriColors.mutedText)),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

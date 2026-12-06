@@ -14,90 +14,132 @@ import 'naukri_motion.dart';
 import 'naukri_pickers.dart';
 
 class NaukriBrandLogo extends StatelessWidget {
-  const NaukriBrandLogo({super.key, this.portalLabel, this.compact = false});
+  const NaukriBrandLogo({
+    super.key,
+    this.portalLabel,
+    this.compact = false,
+    this.onDark = false,
+  });
 
   final String? portalLabel;
   final bool compact;
+  final bool onDark;
+
+  static const Color _brandNavy = Color(0xFF002677);
+  static const Color _brandOrange = Color(0xFFFF6B00);
+  static const Color _brandOrangeOnDark = Color(0xFFFF8C24);
 
   @override
   Widget build(BuildContext context) {
+    final fontSize = compact ? 22.0 : 26.0;
+    final darkShadows = onDark
+        ? const [Shadow(color: Color(0x45051A47), blurRadius: 8, offset: Offset(0, 2))]
+        : null;
     return FittedBox(
       fit: BoxFit.scaleDown,
       alignment: AlignmentDirectional.centerStart,
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: compact ? 32 : 36,
-            height: compact ? 32 : 36,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [NaukriColors.primaryBlue, Color(0xFF4F46E5)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            alignment: Alignment.center,
-            child: const Text(
-              'n',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.w900,
-                height: 1,
-              ),
-            ),
-          ),
-          const SizedBox(width: 9),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'naukri',
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: compact ? 17 : 20,
-                      fontWeight: FontWeight.w800,
-                      color: NaukriColors.primaryBlue,
-                      letterSpacing: -0.5,
-                    ),
-                  ),
-                  const SizedBox(width: 3),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                    decoration: BoxDecoration(
-                      color: NaukriColors.coralAccent,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: const Text(
-                      'NEXT',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (portalLabel != null)
-                Text(
-                  portalLabel!,
-                  maxLines: 1,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: NaukriColors.mutedText,
-                    letterSpacing: 0.4,
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: 'Naukri',
+                  style: TextStyle(
+                    fontSize: fontSize,
+                    fontWeight: FontWeight.w900,
+                    color: onDark ? Colors.white : _brandNavy,
+                    letterSpacing: -0.7,
+                    height: 1.05,
+                    shadows: darkShadows,
                   ),
                 ),
-            ],
+                TextSpan(
+                  text: 'Next',
+                  style: TextStyle(
+                    fontSize: fontSize,
+                    fontWeight: FontWeight.w900,
+                    color: onDark ? _brandOrangeOnDark : _brandOrange,
+                    letterSpacing: -0.7,
+                    height: 1.05,
+                    shadows: darkShadows,
+                  ),
+                ),
+              ],
+            ),
+            maxLines: 1,
+          ),
+          if (portalLabel != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              portalLabel!,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: onDark ? Colors.white.withValues(alpha: 0.90) : NaukriColors.mutedText,
+                letterSpacing: 0.3,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Clean pastel icon square inside a crisp `#FFFFFF` hairline rounded tile matching mobile Home grid.
+class NaukriQuickActionTile extends StatelessWidget {
+  const NaukriQuickActionTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.iconColor,
+    required this.iconBgColor,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color iconColor;
+  final Color iconBgColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return NaukriHoverSurface(
+      onTap: onTap,
+      borderRadius: 16,
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: iconBgColor,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 19, color: iconColor),
+          ),
+          const SizedBox(height: 8),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: NaukriColors.navyInk,
+              ),
+            ),
           ),
         ],
       ),
@@ -141,6 +183,28 @@ class _NaukriPillSearchBarState extends State<NaukriPillSearchBar> {
     _expYears = widget.initialExpYears;
     _queryFocus.addListener(_syncFocus);
     _cityFocus.addListener(_syncFocus);
+  }
+
+  @override
+  void didUpdateWidget(covariant NaukriPillSearchBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialQuery != oldWidget.initialQuery &&
+        widget.initialQuery != _queryCtrl.text) {
+      _queryCtrl.value = TextEditingValue(
+        text: widget.initialQuery,
+        selection: TextSelection.collapsed(offset: widget.initialQuery.length),
+      );
+    }
+    if (widget.initialCity != oldWidget.initialCity &&
+        widget.initialCity != _cityCtrl.text) {
+      _cityCtrl.value = TextEditingValue(
+        text: widget.initialCity,
+        selection: TextSelection.collapsed(offset: widget.initialCity.length),
+      );
+    }
+    if (widget.initialExpYears != oldWidget.initialExpYears) {
+      setState(() => _expYears = widget.initialExpYears);
+    }
   }
 
   void _syncFocus() {
@@ -381,7 +445,19 @@ class _NaukriJobCardState extends State<NaukriJobCard> {
       hideSalary: j.hideSalary,
     );
     final expStr = NaukriFormatters.formatExperienceMonths(j.expMinMonths, j.expMaxMonths);
-    final cityStr = j.cityNames.isEmpty ? 'Pan India' : j.cityNames.join(', ');
+    final cityStr = j.cityNames.isEmpty ? 'Pan India' : j.cityNames.take(2).join(', ');
+    final modeLabel = j.workMode == 'wfh'
+        ? 'Remote'
+        : j.workMode == 'hybrid'
+            ? 'Hybrid'
+            : 'On-site';
+    final empLabel = j.employmentType == 'internship'
+        ? 'Internship'
+        : j.employmentType == 'contract'
+            ? 'Contract'
+            : j.employmentType == 'part_time'
+                ? 'Part Time'
+                : 'Full Time';
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -402,10 +478,10 @@ class _NaukriJobCardState extends State<NaukriJobCard> {
           child: AnimatedContainer(
             duration: fast,
             curve: NaukriMotion.curve,
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: widget.isSelected ? const Color(0xFFF6F9FF) : NaukriColors.card,
-              borderRadius: BorderRadius.circular(16),
+              color: widget.isSelected ? const Color(0xFFF5F8FF) : NaukriColors.card,
+              borderRadius: BorderRadius.circular(18),
               border: Border.all(
                 color: widget.isSelected || _hovered
                     ? NaukriColors.primaryBlue.withValues(alpha: 0.65)
@@ -413,223 +489,125 @@ class _NaukriJobCardState extends State<NaukriJobCard> {
                 width: widget.isSelected ? 1.5 : 1,
               ),
               boxShadow: _hovered
-                  ? const [BoxShadow(color: Color(0x0E121224), blurRadius: 18, offset: Offset(0, 6))]
-                  : const [BoxShadow(color: Color(0x04121224), blurRadius: 8, offset: Offset(0, 2))],
+                  ? const [BoxShadow(color: Color(0x120A367E), blurRadius: 18, offset: Offset(0, 6))]
+                  : const [BoxShadow(color: Color(0x070F172A), blurRadius: 12, offset: Offset(0, 3))],
             ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Top badges strip (Hot Vacancy / Walk-in / Campus / Hiring Pulse)
-              if (j.jobType != 'standard' || j.isFastHiringPulse || j.companyIsAgency)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      if (j.jobType == 'hot_vacancy')
-                        _TagPill(icon: LucideIcons.flame, label: 'Hot Vacancy', bg: NaukriColors.coralTint, fg: NaukriColors.coralAccent),
-                      if (j.jobType == 'walk_in')
-                        _TagPill(icon: LucideIcons.qrCode, label: 'Walk-In Drive', bg: NaukriColors.purpleTint, fg: NaukriColors.purple),
-                      if (j.jobType == 'internship')
-                        _TagPill(icon: LucideIcons.graduationCap, label: 'Campus Internship', bg: NaukriColors.primaryBlueTint, fg: NaukriColors.primaryBlue),
-                      if (j.isFastHiringPulse)
-                        _TagPill(
-                          icon: LucideIcons.activity,
-                          label: 'Hiring Pulse · Replies ${j.avgResponseHours.round()}h',
-                          bg: NaukriColors.emeraldTint,
-                          fg: NaukriColors.emerald,
-                        ),
-                      if (j.companyIsAgency)
-                        _TagPill(
-                          icon: LucideIcons.building2,
-                          label: j.clientOrgName != null ? 'Agency for ${j.clientOrgName}' : 'Verified Agency',
-                          bg: NaukriColors.amberTint,
-                          fg: NaukriColors.amber,
-                        ),
-                    ],
-                  ),
-                ),
-
-              // Title, Company + Logo Tile
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          j.title,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, fontSize: 16.5),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 4),
-                        Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 6,
-                          runSpacing: 4,
-                          children: [
-                            Text(
-                              j.companyName,
-                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: NaukriColors.slateText),
-                            ),
-                            if (j.isVerifiedOrg)
-                              const Tooltip(
-                                message: 'KYC & Domain Verified Employer (Zero Fee)',
-                                child: Icon(LucideIcons.badgeCheck, size: 15, color: NaukriColors.primaryBlue),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Top Company + Job Title + Location (Zero overflow on 320px/2.0x)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: NaukriColors.primaryBlueTint,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: NaukriColors.hairline),
+                      ),
+                      alignment: Alignment.center,
+                      clipBehavior: Clip.antiAlias,
+                      child: (j.companyLogoUrl != null && j.companyLogoUrl!.isNotEmpty)
+                          ? CachedNetworkImage(
+                              imageUrl: j.companyLogoUrl!,
+                              width: 48,
+                              height: 48,
+                              fit: BoxFit.cover,
+                              errorWidget: (_, _, _) => Text(
+                                j.companyName.isNotEmpty ? j.companyName[0].toUpperCase() : 'N',
+                                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue),
                               ),
-                            if (j.companyRating > 0)
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.star_rounded, size: 15, color: Color(0xFFF59E0B)),
-                                  Flexible(
-                                    child: Text(
-                                      j.companyReviewsCount > 0
-                                          ? ' ${j.companyRating.toStringAsFixed(1)} · ${j.companyReviewsCount} Reviews'
-                                          : ' ${j.companyRating.toStringAsFixed(1)}',
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
-                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: NaukriColors.navyInk),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: NaukriColors.primaryBlueTint,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: NaukriColors.hairline),
-                    ),
-                    alignment: Alignment.center,
-                    clipBehavior: Clip.antiAlias,
-                    child: (j.companyLogoUrl != null && j.companyLogoUrl!.isNotEmpty)
-                        ? CachedNetworkImage(
-                            imageUrl: j.companyLogoUrl!,
-                            width: 48,
-                            height: 48,
-                            fit: BoxFit.cover,
-                            errorWidget: (_, _, _) => Text(
+                            )
+                          : Text(
                               j.companyName.isNotEmpty ? j.companyName[0].toUpperCase() : 'N',
                               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue),
                             ),
-                          )
-                        : Text(
-                            j.companyName.isNotEmpty ? j.companyName[0].toUpperCase() : 'N',
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                              color: NaukriColors.primaryBlue,
-                            ),
-                          ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // Classic Naukri Exp | Salary | Location strip
-              Wrap(
-                spacing: 14,
-                runSpacing: 6,
-                children: [
-                  _IconMeta(icon: LucideIcons.briefcase, text: expStr),
-                  _IconMeta(icon: LucideIcons.indianRupee, text: salaryStr),
-                  _IconMeta(icon: LucideIcons.mapPin, text: '$cityStr · ${j.workMode.toUpperCase()}'),
-                ],
-              ),
-              const SizedBox(height: 8),
-
-              // 1-line JD snippet
-              Row(
-                children: [
-                  const Icon(LucideIcons.fileText, size: 14, color: NaukriColors.mutedText),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      j.descriptionMd,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13.5, color: NaukriColors.slateText),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // Dot-separated / chip skills
-              if (j.mustHaveSkills.isNotEmpty)
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: j.mustHaveSkills.take(5).map((s) {
-                    return Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: NaukriColors.surfaceSoft,
-                        borderRadius: BorderRadius.circular(8),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            j.companyName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: NaukriColors.slateText),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            j.title,
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, fontSize: 15.5, color: NaukriColors.navyInk),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              const Icon(LucideIcons.mapPin, size: 13, color: NaukriColors.mutedText),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  cityStr,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12.5, color: NaukriColors.mutedText),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                      child: Text(s, style: const TextStyle(fontSize: 12.5, color: NaukriColors.slateText, fontWeight: FontWeight.w500)),
-                    );
-                  }).toList(),
-                ),
-
-              const SizedBox(height: 14),
-
-              // Footer: Freshness + Early Applicant + Save + Apply
-              SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  spacing: 10,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          NaukriFormatters.formatRelativeTime(j.publishedAt),
-                          style: const TextStyle(fontSize: 12.5, color: NaukriColors.mutedText),
-                        ),
-                        if (j.isEarlyApplicant)
-                          const _TagPill(
-                            icon: LucideIcons.zap,
-                            label: 'Early Applicant',
-                            bg: NaukriColors.emeraldTint,
-                            fg: NaukriColors.emerald,
-                          ),
-                        if (j.buyoutSupported)
-                          const _TagPill(
-                            icon: LucideIcons.sparkles,
-                            label: 'Buyout OK',
-                            bg: NaukriColors.primaryBlueTint,
-                            fg: NaukriColors.primaryBlue,
-                          ),
-                      ],
                     ),
-                    if (widget.onSaveToggle != null || widget.onQuickApply != null)
+                  ],
+                ),
+                const SizedBox(height: 10),
+
+                // Salary + Verified Badge + Save Pill (Cleanly wraps under extreme 2.0x text zoom)
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        salaryStr,
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: NaukriColors.navyInk),
+                      ),
                       Wrap(
                         spacing: 6,
-                        runSpacing: 6,
+                        runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
+                          if (j.isVerifiedOrg)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: NaukriColors.emeraldTint,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(LucideIcons.circleCheck, size: 12, color: NaukriColors.emerald),
+                                  SizedBox(width: 4),
+                                  Text('Verified', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: NaukriColors.emerald)),
+                                ],
+                              ),
+                            ),
                           if (widget.onSaveToggle != null)
                             NaukriPressableScale(
                               onTap: widget.onSaveToggle,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                                decoration: BoxDecoration(
+                                  color: j.isSaved ? NaukriColors.primaryBlueTint : NaukriColors.surfaceSoft,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -640,16 +618,16 @@ class _NaukriJobCardState extends State<NaukriJobCard> {
                                       child: Icon(
                                         j.isSaved ? Icons.bookmark_rounded : LucideIcons.bookmark,
                                         key: ValueKey(j.isSaved),
-                                        size: 17,
+                                        size: 14,
                                         color: j.isSaved ? NaukriColors.primaryBlue : NaukriColors.mutedText,
                                       ),
                                     ),
-                                    const SizedBox(width: 5),
+                                    const SizedBox(width: 4),
                                     Text(
                                       j.isSaved ? 'Saved' : 'Save',
                                       style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
                                         color: j.isSaved ? NaukriColors.primaryBlue : NaukriColors.mutedText,
                                       ),
                                     ),
@@ -657,74 +635,102 @@ class _NaukriJobCardState extends State<NaukriJobCard> {
                                 ),
                               ),
                             ),
-                          if (widget.onQuickApply != null)
-                            AnimatedSwitcher(
-                              duration: fast,
-                              transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: FadeTransition(opacity: anim, child: child)),
-                              child: j.hasApplied
-                                  ? Container(
-                                      key: const ValueKey('applied'),
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                      decoration: BoxDecoration(
-                                        color: NaukriColors.emeraldTint,
-                                        borderRadius: BorderRadius.circular(999),
-                                      ),
-                                      child: const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(LucideIcons.circleCheck, size: 14, color: NaukriColors.emerald),
-                                          SizedBox(width: 5),
-                                          Text('Applied', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: NaukriColors.emerald)),
-                                        ],
-                                      ),
-                                    )
-                                  : FilledButton(
-                                      key: const ValueKey('apply'),
-                                      onPressed: widget.onQuickApply,
-                                      style: FilledButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-                                        minimumSize: const Size(68, 36),
-                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                                      ),
-                                      child: const Text('Apply'),
-                                    ),
-                            ),
                         ],
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    _SoftGrayTag(label: empLabel),
+                    _SoftGrayTag(label: modeLabel),
+                    _SoftGrayTag(label: expStr),
+                    if (j.jobType == 'hot_vacancy')
+                      const _TagPill(icon: LucideIcons.flame, label: 'Hot Vacancy', bg: NaukriColors.coralTint, fg: NaukriColors.coralAccent),
+                    if (j.jobType == 'walk_in')
+                      const _TagPill(icon: LucideIcons.qrCode, label: 'Walk-In', bg: NaukriColors.purpleTint, fg: NaukriColors.purple),
+                    if (j.buyoutSupported)
+                      const _TagPill(icon: LucideIcons.sparkles, label: 'Buyout OK', bg: NaukriColors.primaryBlueTint, fg: NaukriColors.primaryBlue),
                   ],
                 ),
-              ),
-            ],
+                if (j.mustHaveSkills.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    j.mustHaveSkills.take(4).join('  ·  '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: NaukriColors.mutedText, fontWeight: FontWeight.w500),
+                  ),
+                ],
+                if (widget.onQuickApply != null) ...[
+                  const SizedBox(height: 12),
+                  AnimatedSwitcher(
+                    duration: fast,
+                    transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: FadeTransition(opacity: anim, child: child)),
+                    child: j.hasApplied
+                        ? Container(
+                            key: const ValueKey('applied'),
+                            width: double.infinity,
+                            height: 42,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: NaukriColors.emeraldTint,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(LucideIcons.circleCheck, size: 15, color: NaukriColors.emerald),
+                                SizedBox(width: 6),
+                                Text('Applied', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: NaukriColors.emerald)),
+                              ],
+                            ),
+                          )
+                        : SizedBox(
+                            key: const ValueKey('apply'),
+                            width: double.infinity,
+                            height: 44,
+                            child: FilledButton(
+                              onPressed: widget.onQuickApply,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: NaukriColors.primaryBlue,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                              ),
+                              child: const Text('Apply Now'),
+                            ),
+                          ),
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );
   }
 }
 
-class _IconMeta extends StatelessWidget {
-  const _IconMeta({required this.icon, required this.text});
-  final IconData icon;
-  final String text;
+class _SoftGrayTag extends StatelessWidget {
+  const _SoftGrayTag({required this.label});
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 15, color: NaukriColors.mutedText),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            text,
-            overflow: TextOverflow.ellipsis,
-            maxLines: 1,
-            style: const TextStyle(fontSize: 13.5, color: NaukriColors.slateText),
-          ),
-        ),
-      ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: NaukriColors.surfaceSoft,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: NaukriColors.slateText),
+      ),
     );
   }
 }
@@ -898,11 +904,15 @@ class AdaptivePortalShell extends ConsumerWidget {
   final bool showHeaderSearch;
 
   int get _selectedIndex {
-    final path = Uri.tryParse(currentRoute)?.path ?? currentRoute;
+    final uri = Uri.tryParse(currentRoute);
+    final path = uri?.path ?? currentRoute;
+    for (int i = 0; i < destinations.length; i++) {
+      if (currentRoute == destinations[i].route) return i;
+    }
     int bestIndex = 0;
     int bestLen = -1;
     for (int i = 0; i < destinations.length; i++) {
-      final r = destinations[i].route;
+      final r = Uri.tryParse(destinations[i].route)?.path ?? destinations[i].route;
       if (path == r || path.startsWith('$r/')) {
         if (r.length > bestLen) {
           bestLen = r.length;
@@ -921,52 +931,61 @@ class AdaptivePortalShell extends ConsumerWidget {
     final unreadCount = notifications.where((n) => !n.isRead).length;
 
     if (tier == ScreenTier.mobile) {
+      final path = Uri.tryParse(currentRoute)?.path ?? currentRoute;
+      final isSeekerHomeHero = path == '/seeker';
+      final isJobDetailRoute = path.startsWith('/seeker/jobs/');
+      final hideShellBars = isSeekerHomeHero || isJobDetailRoute;
       final bottomItems = destinations.take(5).toList();
       final overflowItems = destinations.length > 5 ? destinations.sublist(5) : const <AdaptiveNavDestination>[];
       final idx = _selectedIndex.clamp(0, math.max(0, bottomItems.length - 1)).toInt();
       return Scaffold(
-        appBar: AppBar(
-          titleSpacing: 12,
-          title: const NaukriBrandLogo(compact: true),
-          actions: [
-            if (overflowItems.isNotEmpty)
-              PopupMenuButton<String>(
-                tooltip: 'More Portal Sections',
-                icon: const Icon(LucideIcons.layers, size: 20, color: NaukriColors.slateText),
-                onSelected: (route) => context.go(route),
-                itemBuilder: (_) => overflowItems
-                    .map((d) => PopupMenuItem<String>(
-                          value: d.route,
-                          child: ListTile(
-                            leading: Icon(d.icon, size: 18, color: NaukriColors.primaryBlue),
-                            title: Text(d.label),
-                            dense: true,
-                          ),
-                        ))
-                    .toList(),
+        backgroundColor: NaukriColors.canvas,
+        appBar: hideShellBars
+            ? null
+            : AppBar(
+                titleSpacing: 12,
+                title: const NaukriBrandLogo(compact: true),
+                actions: [
+                  if (overflowItems.isNotEmpty)
+                    PopupMenuButton<String>(
+                      tooltip: 'More Portal Sections',
+                      icon: const Icon(LucideIcons.layers, size: 20, color: NaukriColors.slateText),
+                      onSelected: (route) => context.go(route),
+                      itemBuilder: (_) => overflowItems
+                          .map((d) => PopupMenuItem<String>(
+                                value: d.route,
+                                child: ListTile(
+                                  leading: Icon(d.icon, size: 18, color: NaukriColors.primaryBlue),
+                                  title: Text(d.label),
+                                  dense: true,
+                                ),
+                              ))
+                          .toList(),
+                    ),
+                  if (auth.isSignedIn)
+                    _NotificationBellButton(unreadCount: unreadCount, onTap: () => _showNotificationsSheet(context, ref, notifications)),
+                  _AccountMenuButton(auth: auth),
+                ],
               ),
-            if (auth.isSignedIn)
-              _NotificationBellButton(unreadCount: unreadCount, onTap: () => _showNotificationsSheet(context, ref, notifications)),
-            _AccountMenuButton(auth: auth),
-          ],
-        ),
         body: _AdaptiveAnnouncementHost(child: child),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: idx,
-          backgroundColor: NaukriColors.card,
-          indicatorColor: NaukriColors.primaryBlueTint,
-          onDestinationSelected: (i) => context.go(bottomItems[i].route),
-          destinations: bottomItems.map((d) {
-            return NavigationDestination(
-              icon: Badge(
-                isLabelVisible: d.badgeCount > 0,
-                label: Text('${d.badgeCount}'),
-                child: Icon(d.icon, size: 20),
+        bottomNavigationBar: isJobDetailRoute
+            ? null
+            : NavigationBar(
+                selectedIndex: idx,
+                backgroundColor: NaukriColors.card,
+                indicatorColor: NaukriColors.primaryBlueTint,
+                onDestinationSelected: (i) => context.go(bottomItems[i].route),
+                destinations: bottomItems.map((d) {
+                  return NavigationDestination(
+                    icon: Badge(
+                      isLabelVisible: d.badgeCount > 0,
+                      label: Text('${d.badgeCount}'),
+                      child: Icon(d.icon, size: 20),
+                    ),
+                    label: d.label,
+                  );
+                }).toList(),
               ),
-              label: d.label,
-            );
-          }).toList(),
-        ),
       );
     }
 
@@ -1249,9 +1268,15 @@ class AdaptivePortalShell extends ConsumerWidget {
 }
 
 class _NotificationBellButton extends StatelessWidget {
-  const _NotificationBellButton({required this.unreadCount, required this.onTap});
+  const _NotificationBellButton({
+    required this.unreadCount,
+    required this.onTap,
+    this.onDark = false,
+  });
+
   final int unreadCount;
   final VoidCallback onTap;
+  final bool onDark;
 
   @override
   Widget build(BuildContext context) {
@@ -1262,15 +1287,20 @@ class _NotificationBellButton extends StatelessWidget {
         isLabelVisible: unreadCount > 0,
         backgroundColor: NaukriColors.coralAccent,
         label: Text('$unreadCount'),
-        child: const Icon(LucideIcons.bell, size: 20, color: NaukriColors.slateText),
+        child: Icon(
+          LucideIcons.bell,
+          size: 20,
+          color: onDark ? Colors.white : NaukriColors.slateText,
+        ),
       ),
     );
   }
 }
 
 class _AccountMenuButton extends ConsumerWidget {
-  const _AccountMenuButton({required this.auth});
+  const _AccountMenuButton({required this.auth, this.onDark = false});
   final AuthSessionState auth;
+  final bool onDark;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1289,6 +1319,8 @@ class _AccountMenuButton extends ConsumerWidget {
               OutlinedButton(
                 onPressed: () => context.go('/auth'),
                 style: OutlinedButton.styleFrom(
+                  foregroundColor: onDark ? Colors.white : null,
+                  side: onDark ? BorderSide(color: Colors.white.withValues(alpha: 0.45)) : null,
                   padding: EdgeInsets.symmetric(horizontal: isCompactAuth ? 10 : 14, vertical: 6),
                   minimumSize: Size(isCompactAuth ? 44 : 56, 34),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1299,7 +1331,8 @@ class _AccountMenuButton extends ConsumerWidget {
               FilledButton(
                 onPressed: () => context.go('/auth?mode=register'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: NaukriColors.coralAccent,
+                  backgroundColor: onDark ? Colors.white : NaukriColors.coralAccent,
+                  foregroundColor: onDark ? NaukriColors.primaryBlue : Colors.white,
                   padding: EdgeInsets.symmetric(horizontal: isCompactAuth ? 10 : 14, vertical: 6),
                   minimumSize: Size(isCompactAuth ? 44 : 64, 34),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1355,6 +1388,15 @@ class _AccountMenuButton extends ConsumerWidget {
       ),
       onSelected: (val) async {
         if (val == 'sign_out') {
+          final confirmed = await showNaukriConfirmDialog(
+            context,
+            title: 'Sign Out?',
+            message: 'You will be signed out of your current Naukri Next session.',
+            confirmLabel: 'Sign Out',
+            destructive: true,
+            icon: LucideIcons.logOut,
+          );
+          if (!confirmed) return;
           await ref.read(authControllerProvider.notifier).signOut();
           if (context.mounted) context.go('/auth');
         } else if (val.startsWith('/')) {
@@ -1367,12 +1409,15 @@ class _AccountMenuButton extends ConsumerWidget {
           const PopupMenuItem(value: '/admin/kyc-jobs', child: ListTile(leading: Icon(LucideIcons.briefcase, size: 18), title: Text('KYC & Jobs Queue'), dense: true)),
           const PopupMenuItem(value: '/admin/users', child: ListTile(leading: Icon(LucideIcons.users, size: 18), title: Text('Users RBAC'), dense: true)),
         ] else if (isRecruiter) ...[
-          const PopupMenuItem(value: '/recruiter', child: ListTile(leading: Icon(LucideIcons.activity, size: 18), title: Text('Recruiter Dashboard'), dense: true)),
-          const PopupMenuItem(value: '/recruiter/post-job', child: ListTile(leading: Icon(LucideIcons.plus, size: 18), title: Text('Post a Job'), dense: true)),
+          const PopupMenuItem(value: '/recruiter', child: ListTile(leading: Icon(LucideIcons.layoutDashboard, size: 18), title: Text('Workspace Home'), dense: true)),
+          const PopupMenuItem(value: '/recruiter/post-job', child: ListTile(leading: Icon(LucideIcons.plus, size: 18), title: Text('Post New Job'), dense: true)),
           const PopupMenuItem(value: '/recruiter/ats', child: ListTile(leading: Icon(LucideIcons.columns3, size: 18), title: Text('ATS Pipeline'), dense: true)),
+          const PopupMenuItem(value: '/recruiter/inbox', child: ListTile(leading: Icon(LucideIcons.messagesSquare, size: 18), title: Text('Candidate Chat & Offers'), dense: true)),
+          const PopupMenuItem(value: '/recruiter/billing', child: ListTile(leading: Icon(LucideIcons.barChart3, size: 18), title: Text('Analytics & Plans'), dense: true)),
         ] else ...[
           const PopupMenuItem(value: '/seeker/profile', child: ListTile(leading: Icon(LucideIcons.user, size: 18), title: Text('My Naukri Profile'), dense: true)),
           const PopupMenuItem(value: '/seeker/applications', child: ListTile(leading: Icon(LucideIcons.fileText, size: 18), title: Text('My Applications'), dense: true)),
+          const PopupMenuItem(value: '/seeker/applications?tab=1', child: ListTile(leading: Icon(LucideIcons.bookmark, size: 18), title: Text('Saved Jobs'), dense: true)),
           const PopupMenuItem(value: '/seeker/inbox', child: ListTile(leading: Icon(LucideIcons.mailCheck, size: 18), title: Text('Inbox & Following'), dense: true)),
         ],
         const PopupMenuDivider(),
@@ -1439,6 +1484,103 @@ class NaukriEmptyState extends StatelessWidget {
   }
 }
 
+class NaukriAnnouncementHost extends StatelessWidget {
+  const NaukriAnnouncementHost({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _AdaptiveAnnouncementHost(child: child);
+}
+
+class NaukriAccountMenuButton extends StatelessWidget {
+  const NaukriAccountMenuButton({super.key, required this.auth, this.onDark = false});
+  final AuthSessionState auth;
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) => _AccountMenuButton(auth: auth, onDark: onDark);
+}
+
+class NaukriNotificationsBellButton extends ConsumerWidget {
+  const NaukriNotificationsBellButton({super.key, this.onDark = false});
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notifications = ref.watch(unreadNotificationsProvider).value ?? const <NotificationItem>[];
+    final unreadCount = notifications.where((n) => !n.isRead).length;
+    return _NotificationBellButton(
+      unreadCount: unreadCount,
+      onDark: onDark,
+      onTap: () => showNaukriNotificationsSheet(context, ref, notifications),
+    );
+  }
+}
+
+void showNaukriNotificationsSheet(BuildContext context, WidgetRef ref, List<NotificationItem> items) {
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Text('Notifications & Alerts', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                const Spacer(),
+                if (items.any((e) => !e.isRead))
+                  TextButton(
+                    onPressed: () async {
+                      final uid = ref.read(authControllerProvider).profile?.id;
+                      if (uid != null) {
+                        await ref.read(supabaseClientProvider).from('notifications').update({'is_read': true}).eq('user_id', uid);
+                      }
+                    },
+                    child: const Text('Mark all read'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: items.isEmpty
+                  ? const NaukriEmptyState(
+                      icon: LucideIcons.bell,
+                      title: 'You’re All Caught Up',
+                      subtitle: 'Job alerts, recruiter pings, and application updates will appear here.',
+                    )
+                  : ListView.separated(
+                      itemCount: items.length,
+                      separatorBuilder: (_, _) => const Divider(),
+                      itemBuilder: (_, i) {
+                        final n = items[i];
+                        return ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: n.isRead ? NaukriColors.canvas : NaukriColors.primaryBlueTint,
+                            child: Icon(LucideIcons.bell, size: 16, color: n.isRead ? NaukriColors.mutedText : NaukriColors.primaryBlue),
+                          ),
+                          title: Text(n.title, style: TextStyle(fontWeight: n.isRead ? FontWeight.w500 : FontWeight.w700, fontSize: 13.5)),
+                          subtitle: Text('${n.body} · ${NaukriFormatters.formatRelativeTime(n.createdAt)}', style: const TextStyle(fontSize: 12)),
+                          onTap: () async {
+                            await ref.read(supabaseClientProvider).from('notifications').update({'is_read': true}).eq('id', n.id);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (n.actionRoute != null && context.mounted) {
+                              context.go(n.actionRoute!);
+                            }
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 class _AdaptiveAnnouncementHost extends ConsumerStatefulWidget {
   const _AdaptiveAnnouncementHost({required this.child});
   final Widget child;
@@ -1453,12 +1595,18 @@ class _AdaptiveAnnouncementHostState extends ConsumerState<_AdaptiveAnnouncement
   @override
   Widget build(BuildContext context) {
     final ann = ref.watch(platformAnnouncementProvider).value ?? const {};
+    final maint = ref.watch(platformMaintenanceProvider).value ?? const {};
+    final readOnlyMaint = maint['read_only_mode'] == true;
     final enabled = ann['enabled'] == true;
     final title = ann['title']?.toString().trim() ?? '';
     final message = ann['message']?.toString().trim() ?? '';
-    final showBanner = !_dismissed && enabled && (title.isNotEmpty || message.isNotEmpty);
+    final showBanner = readOnlyMaint || (!_dismissed && enabled && (title.isNotEmpty || message.isNotEmpty));
 
     if (!showBanner) return widget.child;
+
+    final bannerText = readOnlyMaint
+        ? 'Maintenance Read-Only Mode Active · Profile & job updates are temporarily paused while upgrades complete.'
+        : [if (title.isNotEmpty) title, if (message.isNotEmpty) message].join(' · ');
 
     return Column(
       children: [
@@ -1470,26 +1618,33 @@ class _AdaptiveAnnouncementHostState extends ConsumerState<_AdaptiveAnnouncement
             margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: NaukriColors.primaryBlueTint,
+              color: readOnlyMaint ? NaukriColors.roseTint : NaukriColors.primaryBlueTint,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: NaukriColors.primaryBlue.withValues(alpha: 0.25)),
+              border: Border.all(
+                color: (readOnlyMaint ? NaukriColors.rose : NaukriColors.primaryBlue).withValues(alpha: 0.28),
+              ),
             ),
             child: Row(
               children: [
-                const Icon(LucideIcons.megaphone, size: 17, color: NaukriColors.primaryBlue),
+                Icon(
+                  readOnlyMaint ? LucideIcons.shieldAlert : LucideIcons.megaphone,
+                  size: 17,
+                  color: readOnlyMaint ? NaukriColors.rose : NaukriColors.primaryBlue,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    [if (title.isNotEmpty) title, if (message.isNotEmpty) message].join(' · '),
+                    bannerText,
                     style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: NaukriColors.navyInk),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Dismiss notice',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() => _dismissed = true),
-                  icon: const Icon(LucideIcons.x, size: 16, color: NaukriColors.slateText),
-                ),
+                if (!readOnlyMaint)
+                  IconButton(
+                    tooltip: 'Dismiss notice',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() => _dismissed = true),
+                    icon: const Icon(LucideIcons.x, size: 16, color: NaukriColors.slateText),
+                  ),
               ],
             ),
           ),
@@ -1498,4 +1653,66 @@ class _AdaptiveAnnouncementHostState extends ConsumerState<_AdaptiveAnnouncement
       ],
     );
   }
+}
+
+/// Pure-white crisp confirmation dialog for irreversible, destructive, or status-changing user actions.
+Future<bool> showNaukriConfirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String confirmLabel = 'Confirm',
+  String cancelLabel = 'Cancel',
+  bool destructive = false,
+  IconData? icon,
+}) async {
+  final res = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: NaukriColors.card,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: NaukriColors.hairline),
+      ),
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: destructive ? NaukriColors.roseTint : NaukriColors.primaryBlueTint,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              icon ?? (destructive ? LucideIcons.alertTriangle : LucideIcons.helpCircle),
+              size: 18,
+              color: destructive ? NaukriColors.rose : NaukriColors.primaryBlue,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: NaukriColors.navyInk),
+            ),
+          ),
+        ],
+      ),
+      content: Text(
+        message,
+        style: const TextStyle(fontSize: 13.5, color: NaukriColors.slateText, height: 1.45),
+      ),
+      actions: [
+        OutlinedButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: Text(cancelLabel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(true),
+          style: destructive ? FilledButton.styleFrom(backgroundColor: NaukriColors.rose) : null,
+          child: Text(confirmLabel),
+        ),
+      ],
+    ),
+  );
+  return res == true;
 }

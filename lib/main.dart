@@ -31,7 +31,7 @@ class NaukriNextApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
     return MaterialApp.router(
-      title: 'Naukri Next · Jobs, Resdex & Hiring Suite',
+      title: 'NaukriNext · Jobs, Resdex & Hiring Suite',
       debugShowCheckedModeBanner: false,
       theme: NaukriTheme.light,
       routerConfig: router,

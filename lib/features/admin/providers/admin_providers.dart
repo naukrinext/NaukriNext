@@ -94,3 +94,19 @@ final adminPlansProvider = FutureProvider<List<Map<String, dynamic>>>((ref) asyn
 final adminPromoCodesProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
   return ref.read(adminRepositoryProvider).fetchPromoCodes();
 });
+
+final adminLivePulseProvider = FutureProvider<Map<String, dynamic>>((ref) async {
+  return ref.read(adminRepositoryProvider).fetchLiveOperationalPulse();
+});
+
+final adminCandidatesDeepProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  return ref.read(adminRepositoryProvider).fetchCandidatesDeep();
+});
+
+final adminWalkinDrivesProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  return ref.read(adminRepositoryProvider).fetchWalkinDrivesAdmin();
+});
+
+final adminSystemSettingProvider = FutureProvider.family<Map<String, dynamic>, String>((ref, key) async {
+  return ref.read(adminRepositoryProvider).fetchSystemSetting(key);
+});

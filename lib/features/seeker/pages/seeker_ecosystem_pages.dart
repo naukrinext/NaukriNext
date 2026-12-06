@@ -1004,6 +1004,15 @@ class _OfferVaultPageState extends ConsumerState<OfferVaultPage> {
                     ),
                     trailing: IconButton(
                       onPressed: () async {
+                        final ok = await showNaukriConfirmDialog(
+                          context,
+                          title: 'Delete Offer from Vault?',
+                          message: 'Remove the offer from ${o.companyName} (${o.roleTitle}) from your Offer Comparison Vault?',
+                          confirmLabel: 'Delete Offer',
+                          destructive: true,
+                          icon: LucideIcons.trash2,
+                        );
+                        if (!ok) return;
                         await ref.read(seekerRepositoryProvider).deleteOfferVaultItem(o.id);
                         ref.invalidate(seekerOffersProvider);
                       },

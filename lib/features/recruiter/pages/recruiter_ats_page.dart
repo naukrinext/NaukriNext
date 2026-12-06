@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
+import '../../../core/security/security_validators.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/models/job_models.dart';
 import '../../../shared/models/resdex_models.dart';
+import '../../../shared/widgets/naukri_motion.dart';
 import '../../../shared/widgets/naukri_pickers.dart';
 import '../../../shared/widgets/naukri_skeletons.dart';
 import '../../../shared/widgets/naukri_widgets.dart';
@@ -25,6 +27,7 @@ class RecruiterAtsPage extends ConsumerStatefulWidget {
 class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
   static const List<String> _stages = [
     'applied',
+    'downloaded',
     'shortlisted',
     'tech_round',
     'hr_round',
@@ -35,11 +38,14 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
 
   int? _selectedJobId;
   String _stageFilter = 'all';
+  String _sortBy = 'match_desc';
   bool _kanbanMode = true;
   bool _loadingApps = false;
   List<JobApplicationItem> _applications = const [];
+  final Set<int> _selectedIds = {};
   JobApplicationItem? _selectedApp;
   List<Map<String, dynamic>> _notes = const [];
+  final TextEditingController _searchCtrl = TextEditingController();
   final TextEditingController _noteCtrl = TextEditingController();
 
   @override
@@ -56,66 +62,78 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
       if (cachedApps != null) {
         _applications = cachedApps;
         _selectedApp = cachedApps.firstOrNull;
+      } else {
+        Future.microtask(() => _loadApplications(chosen));
       }
     }
-    Future.microtask(_bootstrapJobSelection);
   }
 
   @override
   void didUpdateWidget(covariant RecruiterAtsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.initialJobId != null && widget.initialJobId != oldWidget.initialJobId && widget.initialJobId != _selectedJobId) {
-      setState(() => _selectedJobId = widget.initialJobId);
+      setState(() {
+        _selectedJobId = widget.initialJobId;
+        _selectedIds.clear();
+      });
       Future.microtask(() => _loadApplications(widget.initialJobId!));
     }
   }
 
   @override
   void dispose() {
+    _searchCtrl.dispose();
     _noteCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _bootstrapJobSelection() async {
-    final jobs = await ref.read(recruiterOrgJobsProvider.future);
-    if (!mounted || jobs.isEmpty) return;
-    final chosen = _selectedJobId != null && jobs.any((j) => j.id == _selectedJobId)
-        ? _selectedJobId!
-        : jobs.first.id;
-    if (_selectedJobId != chosen) {
-      final cachedApps = ref.read(recruiterJobApplicationsProvider(chosen)).value;
-      setState(() {
-        _selectedJobId = chosen;
-        if (cachedApps != null) {
-          _applications = cachedApps;
-          _selectedApp = cachedApps.firstOrNull;
-        }
-      });
-    }
-    await _loadApplications(chosen);
+  List<JobApplicationItem> get _filteredSortedApps {
+    final q = _searchCtrl.text.trim().toLowerCase();
+    final list = _applications.where((a) {
+      if (_stageFilter != 'all' && a.stage != _stageFilter) return false;
+      if (q.isEmpty) return true;
+      return a.candidateName.toLowerCase().contains(q) ||
+          a.candidateHeadline.toLowerCase().contains(q) ||
+          a.candidateCity.toLowerCase().contains(q);
+    }).toList();
+
+    list.sort((a, b) {
+      switch (_sortBy) {
+        case 'notice_asc':
+          return a.candidateNoticeDays.compareTo(b.candidateNoticeDays);
+        case 'exp_desc':
+          return b.candidateExpMonths.compareTo(a.candidateExpMonths);
+        case 'latest':
+          return b.createdAt.compareTo(a.createdAt);
+        case 'match_desc':
+        default:
+          return b.matchScore.compareTo(a.matchScore);
+      }
+    });
+    return list;
   }
 
   Future<void> _loadApplications(int jobId, {bool forceRefresh = false}) async {
-    if (_applications.isEmpty) {
-      setState(() => _loadingApps = true);
-    }
+    if (mounted) setState(() => _loadingApps = true);
     try {
       if (forceRefresh) {
         ref.invalidate(recruiterJobApplicationsProvider(jobId));
       }
-      final rows = await ref.read(recruiterJobApplicationsProvider(jobId).future);
-      if (!mounted) return;
-      JobApplicationItem? nextSel = _selectedApp != null
-          ? rows.where((a) => a.id == _selectedApp!.id).firstOrNull
-          : rows.firstOrNull;
-      nextSel ??= rows.firstOrNull;
-      setState(() {
-        _applications = rows;
-        _selectedApp = nextSel;
-        _loadingApps = false;
-      });
-      if (nextSel != null) {
-        _loadNotes(nextSel.id);
+      final list = await ref.read(recruiterJobApplicationsProvider(jobId).future);
+      if (mounted) {
+        setState(() {
+          _applications = list;
+          _selectedIds.removeWhere((id) => !list.any((a) => a.id == id));
+          if (list.isNotEmpty) {
+            final keep = list.where((a) => a.id == _selectedApp?.id).firstOrNull;
+            _selectedApp = keep ?? list.first;
+            _loadNotes(_selectedApp!.id);
+          } else {
+            _selectedApp = null;
+            _notes = const [];
+          }
+          _loadingApps = false;
+        });
       }
     } catch (e) {
       if (mounted) {
@@ -151,6 +169,90 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Stage change failed: $e')));
       }
+    }
+  }
+
+  Future<void> _aiShortlistTopMatches() async {
+    final topApplied = _applications.where((a) => (a.stage == 'applied' || a.stage == 'downloaded') && a.matchScore >= 80).toList();
+    if (topApplied.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No unreviewed applicants with >=80% Match Score remaining.')),
+      );
+      return;
+    }
+    final ok = await showNaukriConfirmDialog(
+      context,
+      title: 'AI Auto-Shortlist ${topApplied.length} Top Matches?',
+      message: 'Move ${topApplied.length} unreviewed applicant(s) with >= 80% skill & experience match straight to Shortlisted?',
+      confirmLabel: 'Shortlist All (${topApplied.length})',
+      icon: LucideIcons.sparkles,
+    );
+    if (!ok) return;
+
+    setState(() => _loadingApps = true);
+    try {
+      final repo = ref.read(recruiterRepositoryProvider);
+      for (final app in topApplied) {
+        await repo.transitionStage(
+          applicationId: app.id,
+          toStage: 'shortlisted',
+          note: 'AI Auto-Shortlisted (>=80% match)',
+        );
+      }
+      if (_selectedJobId != null) await _loadApplications(_selectedJobId!, forceRefresh: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Moved ${topApplied.length} top matches to Shortlisted!')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _loadingApps = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Batch shortlist error: $e'), backgroundColor: NaukriColors.rose));
+      }
+    }
+  }
+
+  Future<void> _bulkTransition(String toStage) async {
+    if (_selectedIds.isEmpty) return;
+    final targets = _applications.where((a) => _selectedIds.contains(a.id)).toList();
+    final ok = await showNaukriConfirmDialog(
+      context,
+      title: 'Move ${targets.length} Selected Applicants?',
+      message: 'Update stage to ${toStage.replaceAll('_', ' ').toUpperCase()} for all ${targets.length} selected candidates?',
+      confirmLabel: 'Confirm Move',
+      icon: LucideIcons.layers,
+    );
+    if (!ok) return;
+
+    setState(() => _loadingApps = true);
+    try {
+      final repo = ref.read(recruiterRepositoryProvider);
+      for (final app in targets) {
+        await repo.transitionStage(applicationId: app.id, toStage: toStage, note: 'Bulk ATS Action');
+      }
+      _selectedIds.clear();
+      if (_selectedJobId != null) await _loadApplications(_selectedJobId!, forceRefresh: true);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _loadingApps = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Bulk update error: $e'), backgroundColor: NaukriColors.rose));
+      }
+    }
+  }
+
+  Future<void> _copyShortlistCsv() async {
+    final rows = _filteredSortedApps;
+    if (rows.isEmpty) return;
+    final buf = StringBuffer('Candidate,Headline,City,ExperienceMonths,NoticeDays,MatchScore,Stage\n');
+    for (final a in rows) {
+      buf.writeln('"${a.candidateName}","${a.candidateHeadline}","${a.candidateCity}",${a.candidateExpMonths},${a.candidateNoticeDays},${a.matchScore}%,${a.stage}');
+    }
+    await Clipboard.setData(ClipboardData(text: buf.toString()));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Copied ${rows.length} candidate pipeline rows (CSV) to clipboard!')),
+      );
     }
   }
 
@@ -247,10 +349,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
                   onChanged: (v) => setLocal(() => mode = v ?? 'video'),
                 ),
                 const SizedBox(height: 10),
-                TextField(
-                  controller: linkCtrl,
-                  decoration: const InputDecoration(labelText: 'Meeting Link or Office Venue'),
-                ),
+                TextField(controller: linkCtrl, decoration: const InputDecoration(labelText: 'Meeting Link or Office Venue')),
                 const SizedBox(height: 14),
                 const Text('3 Self-Service Slots Offered to Candidate:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
                 const SizedBox(height: 6),
@@ -396,6 +495,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
             concerns: concernsCtrl.text.trim(),
           );
       ref.invalidate(recruiterInterviewsProvider);
+      ref.invalidate(recruiterScorecardsProvider);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Scorecard submitted!')));
     }
     strengthsCtrl.dispose();
@@ -476,6 +576,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
               esopValue: num.tryParse(esopCtrl.text.trim()) ?? 0,
               joiningDate: joiningDate,
             );
+        ref.invalidate(recruiterOffersProvider);
         if (_selectedJobId != null) await _loadApplications(_selectedJobId!, forceRefresh: true);
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Digital Offer sent to candidate Offer Vault!')));
       } catch (e) {
@@ -512,12 +613,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
                 label: 'Talent Pool',
                 value: selectedPoolId,
                 searchable: true,
-                options: pools
-                    .map((p) => NaukriSelectOption<int>(
-                          value: (p['id'] as num).toInt(),
-                          label: p['name']?.toString() ?? 'Pool',
-                        ))
-                    .toList(),
+                options: pools.map((p) => NaukriSelectOption<int>(value: (p['id'] as num).toInt(), label: p['name']?.toString() ?? 'Pool')).toList(),
                 onChanged: (v) => setLocal(() => selectedPoolId = v ?? selectedPoolId),
               ),
               const SizedBox(height: 10),
@@ -554,6 +650,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
             jobId: app.jobId,
             initialMessage: '',
           );
+      ref.invalidate(recruiterConversationsProvider);
       if (!mounted) return;
       final chatCtrl = TextEditingController();
       await showModalBottomSheet<void>(
@@ -600,10 +697,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
                                 color: mine ? NaukriColors.primaryBlue : NaukriColors.canvas,
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: Text(
-                                m.body,
-                                style: TextStyle(color: mine ? Colors.white : NaukriColors.navyInk),
-                              ),
+                              child: Text(m.body, style: TextStyle(color: mine ? Colors.white : NaukriColors.navyInk)),
                             ),
                           );
                         },
@@ -615,12 +709,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
                   padding: const EdgeInsets.all(12),
                   child: Row(
                     children: [
-                      Expanded(
-                        child: TextField(
-                          controller: chatCtrl,
-                          decoration: const InputDecoration(hintText: 'Write message to candidate...'),
-                        ),
-                      ),
+                      Expanded(child: TextField(controller: chatCtrl, decoration: const InputDecoration(hintText: 'Write message to candidate...'))),
                       const SizedBox(width: 8),
                       FilledButton.icon(
                         onPressed: () async {
@@ -662,7 +751,9 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
             );
         if (_selectedJobId != null) await _loadApplications(_selectedJobId!, forceRefresh: true);
       }
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (mounted) {
+        await SecurityValidators.launchSafeUrl(context, url);
+      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Resume link error: $e')));
     }
@@ -674,118 +765,280 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
     final jobsAsync = ref.watch(recruiterOrgJobsProvider);
     final jobs = jobsAsync.value ?? const <JobPosting>[];
 
-    final filtered = _stageFilter == 'all'
-        ? _applications
-        : _applications.where((a) => a.stage == _stageFilter).toList();
+    if (jobs.isNotEmpty && _selectedJobId == null) {
+      final chosen = jobs.first.id;
+      Future.microtask(() {
+        if (!mounted) return;
+        setState(() => _selectedJobId = chosen);
+        _loadApplications(chosen);
+      });
+    }
+
+    final visibleApps = _filteredSortedApps;
 
     return Column(
       children: [
-        // Top ATS Toolbar
-        Container(
-          padding: EdgeInsets.symmetric(horizontal: tier == ScreenTier.mobile ? 12 : 24, vertical: 12),
-          decoration: const BoxDecoration(
-            color: NaukriColors.card,
-            border: Border(bottom: BorderSide(color: NaukriColors.hairline)),
-          ),
-          child: Wrap(
-            spacing: 12,
-            runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              const Icon(LucideIcons.columns3, size: 20, color: NaukriColors.primaryBlue),
-              const Text('RMS Applicant Pipeline', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-              SizedBox(
-                width: tier == ScreenTier.mobile ? double.infinity : 310,
-                child: NaukriSelectField<int>(
-                  label: 'Select Requisition',
-                  value: _selectedJobId,
-                  searchable: true,
-                  options: jobs
-                      .map((j) => NaukriSelectOption<int>(
-                            value: j.id,
-                            label: '${j.title} (${j.applicantsCount})',
-                          ))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      setState(() => _selectedJobId = v);
-                      _loadApplications(v);
-                    }
-                  },
-                ),
-              ),
-              if (tier != ScreenTier.mobile)
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: true, icon: Icon(LucideIcons.columns3, size: 15), label: Text('Kanban')),
-                    ButtonSegment(value: false, icon: Icon(LucideIcons.layers, size: 15), label: Text('Split List')),
-                  ],
-                  selected: {_kanbanMode},
-                  onSelectionChanged: (s) => setState(() => _kanbanMode = s.first),
-                ),
-              IconButton(
-                tooltip: 'Refresh Pipeline',
-                onPressed: _selectedJobId == null ? null : () => _loadApplications(_selectedJobId!, forceRefresh: true),
-                icon: const Icon(LucideIcons.activity, size: 18),
-              ),
-            ],
-          ),
-        ),
-        // Stage Filter Bar
-        Container(
+        // Clean ATS Control Bar (crisp, non-cluttered layout for mobile & desktop)
+        Material(
           color: NaukriColors.card,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              tier == ScreenTier.mobile ? 12 : 16,
+              10,
+              tier == ScreenTier.mobile ? 12 : 16,
+              10,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FilterChip(
-                  label: Text('All (${_applications.length})'),
-                  selected: _stageFilter == 'all',
-                  onSelected: (_) => setState(() => _stageFilter = 'all'),
-                ),
-                const SizedBox(width: 6),
-                ..._stages.map((st) {
-                  final count = _applications.where((a) => a.stage == st).length;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: FilterChip(
-                      label: Text('${st.replaceAll('_', ' ').toUpperCase()} ($count)'),
-                      selected: _stageFilter == st,
-                      onSelected: (_) => setState(() => _stageFilter = st),
+                if (tier == ScreenTier.mobile) ...[
+                  NaukriSelectField<int>(
+                    label: 'Requisition Pipeline',
+                    value: _selectedJobId,
+                    searchable: true,
+                    options: jobs.map((j) => NaukriSelectOption<int>(value: j.id, label: '${j.title} (${j.applicantsCount})')).toList(),
+                    onChanged: (v) {
+                      if (v != null) {
+                        setState(() {
+                          _selectedJobId = v;
+                          _selectedIds.clear();
+                        });
+                        _loadApplications(v);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _searchCtrl,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      hintText: 'Search applicants by name or skill...',
+                      isDense: true,
+                      filled: true,
+                      fillColor: NaukriColors.surfaceSoft,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: NaukriColors.hairline),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: NaukriColors.hairline),
+                      ),
+                      prefixIcon: const Icon(LucideIcons.search, size: 15),
+                      suffixIcon: _searchCtrl.text.isEmpty
+                          ? null
+                          : IconButton(
+                              icon: const Icon(LucideIcons.x, size: 14),
+                              onPressed: () => setState(() => _searchCtrl.clear()),
+                            ),
                     ),
-                  );
-                }),
+                  ),
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        NaukriCompactDropdown<String>(
+                          value: _sortBy,
+                          hint: 'Sort By',
+                          leadingIcon: LucideIcons.arrowUpDown,
+                          options: const [
+                            NaukriSelectOption(value: 'match_desc', label: 'Highest Match %'),
+                            NaukriSelectOption(value: 'notice_asc', label: 'Shortest Notice'),
+                            NaukriSelectOption(value: 'exp_desc', label: 'Most Experience'),
+                            NaukriSelectOption(value: 'latest', label: 'Newest Applied'),
+                          ],
+                          onChanged: (v) => setState(() => _sortBy = v),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          ),
+                          onPressed: _applications.isEmpty ? null : _aiShortlistTopMatches,
+                          icon: const Icon(LucideIcons.sparkles, size: 14),
+                          label: const Text('AI Shortlist >=80%'),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          ),
+                          onPressed: visibleApps.isEmpty ? null : _copyShortlistCsv,
+                          icon: const Icon(LucideIcons.clipboardCopy, size: 14),
+                          label: const Text('Copy CSV'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 260,
+                        child: NaukriSelectField<int>(
+                          label: 'Requisition Pipeline',
+                          value: _selectedJobId,
+                          searchable: true,
+                          options: jobs.map((j) => NaukriSelectOption<int>(value: j.id, label: '${j.title} (${j.applicantsCount})')).toList(),
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() {
+                                _selectedJobId = v;
+                                _selectedIds.clear();
+                              });
+                              _loadApplications(v);
+                            }
+                          },
+                        ),
+                      ),
+                      SizedBox(
+                        width: 230,
+                        child: TextField(
+                          controller: _searchCtrl,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            labelText: 'Search Applicants',
+                            isDense: true,
+                            prefixIcon: const Icon(LucideIcons.search, size: 15),
+                            suffixIcon: _searchCtrl.text.isEmpty
+                                ? null
+                                : IconButton(
+                                    icon: const Icon(LucideIcons.x, size: 14),
+                                    onPressed: () => setState(() => _searchCtrl.clear()),
+                                  ),
+                          ),
+                        ),
+                      ),
+                      NaukriCompactDropdown<String>(
+                        value: _sortBy,
+                        hint: 'Sort By',
+                        leadingIcon: LucideIcons.arrowUpDown,
+                        options: const [
+                          NaukriSelectOption(value: 'match_desc', label: 'Highest Match %'),
+                          NaukriSelectOption(value: 'notice_asc', label: 'Shortest Notice'),
+                          NaukriSelectOption(value: 'exp_desc', label: 'Most Experience'),
+                          NaukriSelectOption(value: 'latest', label: 'Newest Applied'),
+                        ],
+                        onChanged: (v) => setState(() => _sortBy = v),
+                      ),
+                      FilledButton.tonalIcon(
+                        onPressed: _applications.isEmpty ? null : _aiShortlistTopMatches,
+                        icon: const Icon(LucideIcons.sparkles, size: 15),
+                        label: const Text('AI Shortlist >=80%'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: visibleApps.isEmpty ? null : _copyShortlistCsv,
+                        icon: const Icon(LucideIcons.clipboardCopy, size: 15),
+                        label: const Text('Copy CSV'),
+                      ),
+                      SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(value: true, icon: Icon(LucideIcons.columns3, size: 15), label: Text('Board')),
+                          ButtonSegment(value: false, icon: Icon(LucideIcons.listFilter, size: 15), label: Text('List')),
+                        ],
+                        selected: {_kanbanMode},
+                        onSelectionChanged: (s) => setState(() => _kanbanMode = s.first),
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 8),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          label: Text('All (${_applications.length})'),
+                          visualDensity: VisualDensity.compact,
+                          selected: _stageFilter == 'all',
+                          onSelected: (_) => setState(() => _stageFilter = 'all'),
+                        ),
+                      ),
+                      ..._stages.map((st) {
+                        final count = _applications.where((a) => a.stage == st).length;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text('${st.replaceAll('_', ' ').toUpperCase()} ($count)'),
+                            visualDensity: VisualDensity.compact,
+                            selected: _stageFilter == st,
+                            onSelected: (_) => setState(() {
+                              _stageFilter = st;
+                              if (st != 'all') _kanbanMode = false;
+                            }),
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
         ),
-        const Divider(height: 1),
+        if (_selectedIds.isNotEmpty)
+          Container(
+            width: double.infinity,
+            color: NaukriColors.primaryBlueTint,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('${_selectedIds.length} candidate(s) selected', style: const TextStyle(fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue)),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: () => _bulkTransition('shortlisted'),
+                      icon: const Icon(LucideIcons.checkCircle2, size: 14),
+                      label: const Text('Bulk Shortlist'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _bulkTransition('hr_round'),
+                      icon: const Icon(LucideIcons.users, size: 14),
+                      label: const Text('Move to HR'),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => _selectedIds.clear()),
+                      child: const Text('Clear'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        const Divider(height: 1, color: NaukriColors.hairline),
         if (_loadingApps && _applications.isNotEmpty) const LinearProgressIndicator(minHeight: 2),
         Expanded(
           child: (_loadingApps && _applications.isEmpty)
               ? const NaukriListSkeleton()
-              : jobs.isEmpty
+              : visibleApps.isEmpty
                   ? const NaukriEmptyState(
-                      icon: LucideIcons.briefcase,
-                      title: 'No Jobs Posted Yet',
-                      subtitle: 'Post a job requisition first to manage applicants in RMS ATS.',
+                      icon: LucideIcons.users,
+                      title: 'No Applicants Match Filters',
+                      subtitle: 'Try clearing the applicant search or switching pipeline stages.',
                     )
-                  : _applications.isEmpty
-                      ? const NaukriEmptyState(
-                          icon: LucideIcons.users,
-                          title: 'No Applicants Yet for This Job',
-                          subtitle: 'Candidates applying to this role will appear here immediately with AI match scores.',
-                        )
-                      : (_kanbanMode && tier != ScreenTier.mobile)
-                          ? _buildKanbanAndInspector(tier)
-                          : _buildListAndInspector(tier, filtered),
+                  : _kanbanMode && tier != ScreenTier.mobile && _stageFilter == 'all'
+                      ? _buildKanbanAndInspector(visibleApps)
+                      : _buildListAndInspector(tier, visibleApps),
         ),
       ],
     );
   }
 
-  Widget _buildKanbanAndInspector(ScreenTier tier) {
+  Widget _buildKanbanAndInspector(List<JobApplicationItem> visibleApps) {
     return Row(
       children: [
         Expanded(
@@ -794,45 +1047,51 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.all(14),
             children: _stages.map((st) {
-              final items = _applications.where((a) => a.stage == st).toList();
+              final items = visibleApps.where((a) => a.stage == st).toList();
               return Container(
-                width: 270,
+                width: 280,
                 margin: const EdgeInsets.only(right: 12),
                 decoration: BoxDecoration(
-                  color: NaukriColors.canvas,
+                  color: NaukriColors.card,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: NaukriColors.hairline),
                 ),
                 child: Column(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.all(12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: const BoxDecoration(
+                        border: Border(bottom: BorderSide(color: NaukriColors.hairline)),
+                      ),
                       child: Row(
                         children: [
-                          Text(st.replaceAll('_', ' ').toUpperCase(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
-                          const Spacer(),
-                          CircleAvatar(
-                            radius: 11,
-                            backgroundColor: NaukriColors.primaryBlueTint,
-                            child: Text('${items.length}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue)),
+                          Expanded(
+                            child: Text(
+                              st.replaceAll('_', ' ').toUpperCase(),
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: NaukriColors.navyInk),
+                            ),
                           ),
+                          NaukriCountBadge(count: items.length, backgroundColor: NaukriColors.primaryBlue),
                         ],
                       ),
                     ),
-                    const Divider(height: 1),
                     Expanded(
-                      child: ListView.builder(
-                        padding: const EdgeInsets.all(8),
-                        itemCount: items.length,
-                        itemBuilder: (_, i) => _CandidatePipelineTile(
-                          app: items[i],
-                          selected: _selectedApp?.id == items[i].id,
-                          onTap: () {
-                            setState(() => _selectedApp = items[i]);
-                            _loadNotes(items[i].id);
-                          },
-                        ),
-                      ),
+                      child: items.isEmpty
+                          ? const Center(child: Text('Empty', style: TextStyle(fontSize: 12, color: NaukriColors.mutedText)))
+                          : ListView.builder(
+                              padding: const EdgeInsets.all(8),
+                              itemCount: items.length,
+                              itemBuilder: (_, idx) => _CandidatePipelineTile(
+                                app: items[idx],
+                                selected: _selectedApp?.id == items[idx].id,
+                                checked: _selectedIds.contains(items[idx].id),
+                                onToggleCheck: (v) => setState(() => v ? _selectedIds.add(items[idx].id) : _selectedIds.remove(items[idx].id)),
+                                onTap: () {
+                                  setState(() => _selectedApp = items[idx]);
+                                  _loadNotes(items[idx].id);
+                                },
+                              ),
+                            ),
                     ),
                   ],
                 ),
@@ -841,8 +1100,8 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
           ),
         ),
         if (_selectedApp != null) ...[
-          const VerticalDivider(width: 1),
-          SizedBox(width: tier == ScreenTier.desktop ? 440 : 340, child: _buildInspector(_selectedApp!)),
+          const VerticalDivider(width: 1, color: NaukriColors.hairline),
+          Expanded(flex: 5, child: _buildInspector(_selectedApp!)),
         ],
       ],
     );
@@ -853,21 +1112,28 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
       return ListView.builder(
         padding: const EdgeInsets.all(12),
         itemCount: items.length,
-        itemBuilder: (_, i) => _CandidatePipelineTile(
-          app: items[i],
-          selected: false,
-          onTap: () async {
-            setState(() => _selectedApp = items[i]);
-            await _loadNotes(items[i].id);
-            if (!mounted) return;
-            showModalBottomSheet<void>(
-              context: context,
-              isScrollControlled: true,
-              useSafeArea: true,
-              builder: (_) => FractionallySizedBox(heightFactor: 0.92, child: _buildInspector(items[i])),
-            );
-          },
-        ),
+        itemBuilder: (_, i) {
+          final a = items[i];
+          return _CandidatePipelineTile(
+            app: a,
+            selected: _selectedApp?.id == a.id,
+            checked: _selectedIds.contains(a.id),
+            onToggleCheck: (v) => setState(() => v ? _selectedIds.add(a.id) : _selectedIds.remove(a.id)),
+            onTap: () {
+              setState(() => _selectedApp = a);
+              _loadNotes(a.id);
+              showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                showDragHandle: true,
+                builder: (_) => SizedBox(
+                  height: MediaQuery.sizeOf(context).height * 0.85,
+                  child: _buildInspector(a),
+                ),
+              );
+            },
+          );
+        },
       );
     }
 
@@ -881,6 +1147,8 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
             itemBuilder: (_, i) => _CandidatePipelineTile(
               app: items[i],
               selected: _selectedApp?.id == items[i].id,
+              checked: _selectedIds.contains(items[i].id),
+              onToggleCheck: (v) => setState(() => v ? _selectedIds.add(items[i].id) : _selectedIds.remove(items[i].id)),
               onTap: () {
                 setState(() => _selectedApp = items[i]);
                 _loadNotes(items[i].id);
@@ -889,7 +1157,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
           ),
         ),
         if (_selectedApp != null) ...[
-          const VerticalDivider(width: 1),
+          const VerticalDivider(width: 1, color: NaukriColors.hairline),
           Expanded(flex: 6, child: _buildInspector(_selectedApp!)),
         ],
       ],
@@ -970,8 +1238,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
                 ),
             ],
           ),
-          const SizedBox(height: 12),
-          // Star Rating Bar
+          const SizedBox(height: 10),
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 4,
@@ -988,17 +1255,12 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
                     await ref.read(recruiterRepositoryProvider).updateApplicationRating(app.id, starVal);
                     if (_selectedJobId != null) await _loadApplications(_selectedJobId!, forceRefresh: true);
                   },
-                  icon: Icon(
-                    Icons.star_rounded,
-                    size: 22,
-                    color: active ? NaukriColors.amber : NaukriColors.hairline,
-                  ),
+                  icon: Icon(Icons.star_rounded, size: 22, color: active ? NaukriColors.amber : NaukriColors.hairline),
                 );
               }),
             ],
           ),
-          const SizedBox(height: 12),
-          // Primary Pipeline Action Buttons
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -1024,7 +1286,17 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
                 label: const Text('Release Offer'),
               ),
               OutlinedButton.icon(
-                onPressed: () => _transitionStage(app, 'hired'),
+                onPressed: () async {
+                  final ok = await showNaukriConfirmDialog(
+                    context,
+                    title: 'Mark ${app.candidateName} as Hired?',
+                    message: 'Confirm moving this applicant to the final Hired stage for ${app.jobTitle}.',
+                    confirmLabel: 'Confirm Hired',
+                    icon: LucideIcons.badgeCheck,
+                  );
+                  if (!ok) return;
+                  await _transitionStage(app, 'hired');
+                },
                 icon: const Icon(LucideIcons.badgeCheck, size: 15),
                 label: const Text('Mark Hired'),
               ),
@@ -1057,7 +1329,11 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
             const SizedBox(height: 4),
             Container(
               padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: NaukriColors.canvas, borderRadius: BorderRadius.circular(10)),
+              decoration: BoxDecoration(
+                color: NaukriColors.canvas,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: NaukriColors.hairline),
+              ),
               child: Text(app.coverNote, style: const TextStyle(fontSize: 13, color: NaukriColors.slateText)),
             ),
           ],
@@ -1083,7 +1359,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
             }),
           ],
           const SizedBox(height: 16),
-          const Divider(),
+          const Divider(color: NaukriColors.hairline),
           const SizedBox(height: 8),
           const Text('Internal Hiring Team Notes (@mentions supported)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
           const SizedBox(height: 8),
@@ -1092,7 +1368,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
               Expanded(
                 child: TextField(
                   controller: _noteCtrl,
-                  decoration: const InputDecoration(hintText: 'Add private team note... e.g., @Panel strong Dart & RLS'),
+                  decoration: const InputDecoration(hintText: 'Add private team note... e.g., @Panel strong Dart & RLS', isDense: true),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1131,50 +1407,121 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
 }
 
 class _CandidatePipelineTile extends StatelessWidget {
-  const _CandidatePipelineTile({required this.app, required this.selected, required this.onTap});
+  const _CandidatePipelineTile({
+    required this.app,
+    required this.selected,
+    required this.checked,
+    required this.onToggleCheck,
+    required this.onTap,
+  });
 
   final JobApplicationItem app;
   final bool selected;
+  final bool checked;
+  final ValueChanged<bool> onToggleCheck;
   final VoidCallback onTap;
+
+  (Color, Color) _stageColors(String stage) {
+    switch (stage) {
+      case 'shortlisted':
+      case 'offered':
+      case 'hired':
+        return (NaukriColors.emeraldTint, NaukriColors.emerald);
+      case 'rejected':
+        return (const Color(0xFFFDECEC), const Color(0xFFB91C1C));
+      case 'tech_round':
+      case 'hr_round':
+        return (const Color(0xFFF3E8FF), NaukriColors.purple);
+      default:
+        return (NaukriColors.primaryBlueTint, NaukriColors.primaryBlue);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      color: selected ? NaukriColors.primaryBlueTint : NaukriColors.card,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: selected ? NaukriColors.primaryBlue : NaukriColors.hairline),
+    final (stageBg, stageFg) = _stageColors(app.stage);
+    final matchColor = app.matchScore >= 75 ? NaukriColors.emerald : NaukriColors.primaryBlue;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: selected ? NaukriColors.primaryBlueTint : NaukriColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: selected ? NaukriColors.primaryBlue : NaukriColors.hairline),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Column(
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(app.candidateName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5), maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ),
-                  Text('${app.matchScore}%', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: NaukriColors.emerald)),
-                ],
+              SizedBox(
+                width: 24,
+                height: 24,
+                child: Checkbox(
+                  value: checked,
+                  visualDensity: VisualDensity.compact,
+                  onChanged: (v) => onToggleCheck(v == true),
+                ),
               ),
-              if (app.candidateHeadline.isNotEmpty) ...[
-                const SizedBox(height: 3),
-                Text(app.candidateHeadline, style: const TextStyle(fontSize: 11.5, color: NaukriColors.slateText), maxLines: 1, overflow: TextOverflow.ellipsis),
-              ],
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  Text(NaukriFormatters.formatExperienceMonths(app.candidateExpMonths), style: const TextStyle(fontSize: 11, color: NaukriColors.mutedText)),
-                  Text('· ${NaukriFormatters.formatNoticePeriod(app.candidateNoticeDays)}', style: const TextStyle(fontSize: 11, color: NaukriColors.mutedText)),
-                  if (app.isPriorityApplicant) const Icon(LucideIcons.zap, size: 12, color: NaukriColors.coralAccent),
-                ],
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            app.candidateName,
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: NaukriColors.navyInk),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: matchColor.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${app.matchScore}%',
+                            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5, color: matchColor),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (app.candidateHeadline.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(app.candidateHeadline, style: const TextStyle(fontSize: 12, color: NaukriColors.slateText), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ],
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: stageBg,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            app.stage.replaceAll('_', ' ').toUpperCase(),
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: stageFg),
+                          ),
+                        ),
+                        Text(NaukriFormatters.formatExperienceMonths(app.candidateExpMonths), style: const TextStyle(fontSize: 11, color: NaukriColors.mutedText)),
+                        Text('· ${NaukriFormatters.formatNoticePeriod(app.candidateNoticeDays)}', style: const TextStyle(fontSize: 11, color: NaukriColors.mutedText)),
+                        if (app.isPriorityApplicant) const Icon(LucideIcons.zap, size: 12, color: NaukriColors.coralAccent),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

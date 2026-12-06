@@ -8,54 +8,84 @@ class NaukriTheme {
 
   static final ThemeData light = _buildLight();
 
+  static const List<String> _fallbackFonts = ['Roboto'];
+
+  static TextStyle _heading({
+    double? fontSize,
+    FontWeight? fontWeight,
+    Color? color,
+    double? letterSpacing,
+  }) =>
+      GoogleFonts.plusJakartaSans(
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        color: color,
+        letterSpacing: letterSpacing,
+      ).copyWith(fontFamilyFallback: _fallbackFonts);
+
+  static TextStyle _body({
+    double? fontSize,
+    FontWeight? fontWeight,
+    Color? color,
+    double? height,
+  }) =>
+      GoogleFonts.inter(
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        color: color,
+        height: height,
+      ).copyWith(fontFamilyFallback: _fallbackFonts);
+
   static ThemeData _buildLight() {
     final base = ThemeData.light(useMaterial3: true);
-    final textTheme = GoogleFonts.interTextTheme(base.textTheme).copyWith(
-      displaySmall: GoogleFonts.plusJakartaSans(
-        fontSize: 28,
-        fontWeight: FontWeight.w800,
-        color: NaukriColors.navyInk,
-        letterSpacing: -0.5,
-      ),
-      headlineSmall: GoogleFonts.plusJakartaSans(
-        fontSize: 21,
-        fontWeight: FontWeight.w700,
-        color: NaukriColors.navyInk,
-        letterSpacing: -0.3,
-      ),
-      titleLarge: GoogleFonts.plusJakartaSans(
-        fontSize: 18,
-        fontWeight: FontWeight.w700,
-        color: NaukriColors.navyInk,
-      ),
-      titleMedium: GoogleFonts.plusJakartaSans(
-        fontSize: 15.5,
-        fontWeight: FontWeight.w600,
-        color: NaukriColors.navyInk,
-      ),
-      bodyLarge: GoogleFonts.inter(
-        fontSize: 15,
-        fontWeight: FontWeight.w400,
-        color: NaukriColors.slateText,
-        height: 1.55,
-      ),
-      bodyMedium: GoogleFonts.inter(
-        fontSize: 14,
-        fontWeight: FontWeight.w400,
-        color: NaukriColors.slateText,
-        height: 1.5,
-      ),
-      bodySmall: GoogleFonts.inter(
-        fontSize: 13,
-        fontWeight: FontWeight.w400,
-        color: NaukriColors.mutedText,
-      ),
-      labelLarge: GoogleFonts.plusJakartaSans(
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
-        color: NaukriColors.navyInk,
-      ),
-    );
+    final textTheme = GoogleFonts.interTextTheme(base.textTheme)
+        .copyWith(
+          displaySmall: _heading(
+            fontSize: 28,
+            fontWeight: FontWeight.w800,
+            color: NaukriColors.navyInk,
+            letterSpacing: -0.5,
+          ),
+          headlineSmall: _heading(
+            fontSize: 21,
+            fontWeight: FontWeight.w700,
+            color: NaukriColors.navyInk,
+            letterSpacing: -0.3,
+          ),
+          titleLarge: _heading(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: NaukriColors.navyInk,
+          ),
+          titleMedium: _heading(
+            fontSize: 15.5,
+            fontWeight: FontWeight.w600,
+            color: NaukriColors.navyInk,
+          ),
+          bodyLarge: _body(
+            fontSize: 15,
+            fontWeight: FontWeight.w400,
+            color: NaukriColors.slateText,
+            height: 1.55,
+          ),
+          bodyMedium: _body(
+            fontSize: 14,
+            fontWeight: FontWeight.w400,
+            color: NaukriColors.slateText,
+            height: 1.5,
+          ),
+          bodySmall: _body(
+            fontSize: 13,
+            fontWeight: FontWeight.w400,
+            color: NaukriColors.mutedText,
+          ),
+          labelLarge: _heading(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: NaukriColors.navyInk,
+          ),
+        )
+        .apply(fontFamilyFallback: _fallbackFonts);
 
     const scheme = ColorScheme(
       brightness: Brightness.light,
@@ -93,7 +123,7 @@ class NaukriTheme {
     );
 
     return base.copyWith(
-      scaffoldBackgroundColor: NaukriColors.card,
+      scaffoldBackgroundColor: NaukriColors.canvas,
       colorScheme: scheme,
       hoverColor: Colors.transparent,
       focusColor: Colors.transparent,
@@ -114,7 +144,7 @@ class NaukriTheme {
         scrolledUnderElevation: 2,
         shadowColor: const Color(0x14121224),
         surfaceTintColor: Colors.transparent,
-        titleTextStyle: GoogleFonts.plusJakartaSans(
+        titleTextStyle: _heading(
           fontSize: 17,
           fontWeight: FontWeight.w700,
           color: NaukriColors.navyInk,
@@ -126,7 +156,7 @@ class NaukriTheme {
         margin: EdgeInsets.zero,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           side: const BorderSide(color: NaukriColors.hairline),
         ),
       ),
@@ -139,7 +169,7 @@ class NaukriTheme {
           borderRadius: BorderRadius.circular(18),
           side: const BorderSide(color: NaukriColors.hairline),
         ),
-        titleTextStyle: GoogleFonts.plusJakartaSans(
+        titleTextStyle: _heading(
           fontSize: 17,
           fontWeight: FontWeight.w800,
           color: NaukriColors.navyInk,
@@ -163,7 +193,7 @@ class NaukriTheme {
           borderRadius: BorderRadius.circular(12),
           side: const BorderSide(color: NaukriColors.hairline),
         ),
-        textStyle: GoogleFonts.inter(
+        textStyle: _body(
           fontSize: 13,
           fontWeight: FontWeight.w500,
           color: NaukriColors.navyInk,
@@ -183,7 +213,7 @@ class NaukriTheme {
         ),
       ),
       dropdownMenuTheme: DropdownMenuThemeData(
-        textStyle: GoogleFonts.inter(fontSize: 13.5, color: NaukriColors.navyInk),
+        textStyle: _body(fontSize: 13.5, color: NaukriColors.navyInk),
         menuStyle: MenuStyle(
           backgroundColor: const WidgetStatePropertyAll(NaukriColors.card),
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
@@ -229,7 +259,7 @@ class NaukriTheme {
         height: 66,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final sel = states.contains(WidgetState.selected);
-          return GoogleFonts.inter(
+          return _body(
             fontSize: 11,
             fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
             color: sel ? NaukriColors.primaryBlue : NaukriColors.slateText,
@@ -248,12 +278,12 @@ class NaukriTheme {
         indicatorColor: NaukriColors.primaryBlueTint,
         selectedIconTheme: const IconThemeData(color: NaukriColors.primaryBlue, size: 20),
         unselectedIconTheme: const IconThemeData(color: NaukriColors.slateText, size: 20),
-        selectedLabelTextStyle: GoogleFonts.inter(
+        selectedLabelTextStyle: _body(
           fontSize: 11,
           fontWeight: FontWeight.w700,
           color: NaukriColors.primaryBlue,
         ),
-        unselectedLabelTextStyle: GoogleFonts.inter(
+        unselectedLabelTextStyle: _body(
           fontSize: 11,
           fontWeight: FontWeight.w500,
           color: NaukriColors.slateText,
@@ -266,8 +296,8 @@ class NaukriTheme {
         unselectedLabelColor: NaukriColors.slateText,
         dividerColor: NaukriColors.hairline,
         dividerHeight: 1,
-        labelStyle: GoogleFonts.plusJakartaSans(fontSize: 13.5, fontWeight: FontWeight.w700),
-        unselectedLabelStyle: GoogleFonts.plusJakartaSans(fontSize: 13.5, fontWeight: FontWeight.w500),
+        labelStyle: _heading(fontSize: 13.5, fontWeight: FontWeight.w700),
+        unselectedLabelStyle: _heading(fontSize: 13.5, fontWeight: FontWeight.w500),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : NaukriColors.mutedText),
@@ -284,7 +314,7 @@ class NaukriTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: NaukriColors.navyInk,
-        contentTextStyle: GoogleFonts.inter(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
+        contentTextStyle: _body(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       dividerTheme: const DividerThemeData(
@@ -324,7 +354,7 @@ class NaukriTheme {
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
           shape: const StadiumBorder(),
-          textStyle: GoogleFonts.plusJakartaSans(
+          textStyle: _heading(
             fontSize: 13.5,
             fontWeight: FontWeight.w700,
           ),
@@ -337,7 +367,7 @@ class NaukriTheme {
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
           shape: const StadiumBorder(),
-          textStyle: GoogleFonts.plusJakartaSans(
+          textStyle: _heading(
             fontSize: 13.5,
             fontWeight: FontWeight.w700,
           ),
@@ -349,7 +379,7 @@ class NaukriTheme {
           side: const BorderSide(color: NaukriColors.primaryBlue),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
           shape: const StadiumBorder(),
-          textStyle: GoogleFonts.plusJakartaSans(
+          textStyle: _heading(
             fontSize: 13.5,
             fontWeight: FontWeight.w600,
           ),

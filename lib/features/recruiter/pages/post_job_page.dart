@@ -6,15 +6,17 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
+import '../../../core/security/security_validators.dart';
 import '../../../shared/models/job_models.dart';
 import '../../../shared/widgets/naukri_pickers.dart';
 import '../../../shared/widgets/naukri_widgets.dart';
 import '../providers/recruiter_providers.dart';
 
 class PostJobPage extends ConsumerStatefulWidget {
-  const PostJobPage({super.key, this.editJobId, this.initialJob});
+  const PostJobPage({super.key, this.editJobId, this.cloneJobId, this.initialJob});
 
   final int? editJobId;
+  final int? cloneJobId;
   final JobPosting? initialJob;
 
   @override
@@ -132,32 +134,68 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
     },
   ];
 
-  bool get _isEditing => widget.editJobId != null || widget.initialJob != null;
+  bool get _isEditing => widget.editJobId != null || (widget.initialJob != null && widget.cloneJobId == null);
 
   @override
   void initState() {
     super.initState();
     if (widget.initialJob != null) {
-      _hydrateFromJob(widget.initialJob!);
+      _hydrateFromJob(widget.initialJob!, cloneMode: widget.cloneJobId != null);
       _loadScreeningQuestions(widget.initialJob!.id);
     } else if (widget.editJobId != null) {
-      Future.microtask(() => _fetchAndHydrate(widget.editJobId!));
+      Future.microtask(() => _fetchAndHydrate(widget.editJobId!, cloneMode: false));
+    } else if (widget.cloneJobId != null) {
+      Future.microtask(() => _fetchAndHydrate(widget.cloneJobId!, cloneMode: true));
     }
   }
 
   @override
   void didUpdateWidget(covariant PostJobPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialJob != null && widget.initialJob?.id != oldWidget.initialJob?.id) {
-      _hydrateFromJob(widget.initialJob!);
+    if (widget.initialJob != null &&
+        (widget.initialJob?.id != oldWidget.initialJob?.id || widget.cloneJobId != oldWidget.cloneJobId)) {
+      _hydrateFromJob(widget.initialJob!, cloneMode: widget.cloneJobId != null);
       _loadScreeningQuestions(widget.initialJob!.id);
     } else if (widget.editJobId != null && widget.editJobId != oldWidget.editJobId) {
-      Future.microtask(() => _fetchAndHydrate(widget.editJobId!));
+      Future.microtask(() => _fetchAndHydrate(widget.editJobId!, cloneMode: false));
+    } else if (widget.cloneJobId != null && widget.cloneJobId != oldWidget.cloneJobId) {
+      Future.microtask(() => _fetchAndHydrate(widget.cloneJobId!, cloneMode: true));
     }
   }
 
-  void _hydrateFromJob(JobPosting j) {
-    _titleCtrl.text = j.title;
+  void _applyTemplate({
+    required String title,
+    required String department,
+    required String roleCategory,
+    required List<String> mustSkills,
+    required List<String> goodSkills,
+    required RangeValues expRange,
+    required int minSal,
+    required int maxSal,
+    required String summary,
+    required String responsibilities,
+  }) {
+    setState(() {
+      _titleCtrl.text = title;
+      _department = department;
+      _roleCatCtrl.text = roleCategory;
+      _mustSkills = List<String>.from(mustSkills);
+      _goodSkills = List<String>.from(goodSkills);
+      _mustSkillsCtrl.text = mustSkills.join(', ');
+      _goodSkillsCtrl.text = goodSkills.join(', ');
+      _expRange = expRange;
+      _salMinCtrl.text = '$minSal';
+      _salMaxCtrl.text = '$maxSal';
+      _descCtrl.text = summary;
+      _respCtrl.text = responsibilities;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Applied "$title" blueprint — tweak & publish anytime.')),
+    );
+  }
+
+  void _hydrateFromJob(JobPosting j, {bool cloneMode = false}) {
+    _titleCtrl.text = cloneMode ? '${j.title} (Copy)' : j.title;
     _roleCatCtrl.text = j.roleCategory;
     _clientCtrl.text = j.clientOrgName ?? '';
     _cities = List<String>.from(j.cityNames);
@@ -215,13 +253,13 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
     }
   }
 
-  Future<void> _fetchAndHydrate(int jobId) async {
+  Future<void> _fetchAndHydrate(int jobId, {bool cloneMode = false}) async {
     setState(() => _loadingExisting = true);
     try {
       final row = await ref.read(supabaseClientProvider).from('jobs').select('*, organizations(*)').eq('id', jobId).maybeSingle();
       if (row != null && mounted) {
         final job = JobPosting.fromMap(row);
-        _hydrateFromJob(job);
+        _hydrateFromJob(job, cloneMode: cloneMode);
       }
       await _loadScreeningQuestions(jobId);
     } finally {
@@ -288,6 +326,13 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
     }
     if (_mustSkills.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Select at least 1 Must-Have Skill.')));
+      return;
+    }
+    final extUrl = _extUrlCtrl.text.trim();
+    if (extUrl.isNotEmpty && SecurityValidators.parseSafeExternalUri(extUrl) == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('External Apply URL must be a valid http:// or https:// link.'), backgroundColor: NaukriColors.rose),
+      );
       return;
     }
     final org = ref.read(authControllerProvider).activeOrg;
@@ -501,8 +546,13 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
       padding: EdgeInsets.all(pad),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 920),
-          child: Card(
+          constraints: const BoxConstraints(maxWidth: 940),
+          child: Material(
+            color: NaukriColors.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: const BorderSide(color: NaukriColors.hairline),
+            ),
             child: Padding(
               padding: EdgeInsets.all(tier == ScreenTier.mobile ? 16 : 24),
               child: Form(
@@ -520,11 +570,13 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              _isEditing ? 'Edit Job Requisition #${widget.initialJob?.id ?? widget.editJobId}' : 'Post a New Job (Naukri Classify & RMS)',
+                              _isEditing
+                                  ? 'Edit Job Requisition #${widget.initialJob?.id ?? widget.editJobId}'
+                                  : (widget.cloneJobId != null ? 'Clone Requisition #${widget.cloneJobId}' : 'Post a New Job (Naukri Classify & RMS)'),
                               style: Theme.of(context).textTheme.headlineSmall,
                             ),
                             const SizedBox(height: 4),
-                            const Text('Complete requisition setup with skills, perks, diversity, knockout screening & live preview.', style: TextStyle(fontSize: 12.5, color: NaukriColors.slateText)),
+                            const Text('Use 1-click role templates, structured CTC, diversity tags, knockout screening & live card preview.', style: TextStyle(fontSize: 12.5, color: NaukriColors.slateText)),
                           ],
                         ),
                         OutlinedButton.icon(
@@ -537,6 +589,94 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
                     if (_showPreview) ...[
                       const SizedBox(height: 14),
                       NaukriJobCard(job: _buildPreviewJob(org), onTap: () {}),
+                    ],
+                    if (!_isEditing && widget.cloneJobId == null) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: NaukriColors.canvas,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: NaukriColors.hairline),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('1-Click Role Blueprints (Fast Start)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: NaukriColors.navyInk)),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                ActionChip(
+                                  avatar: const Icon(LucideIcons.smartphone, size: 14, color: NaukriColors.primaryBlue),
+                                  label: const Text('Flutter Architect'),
+                                  onPressed: () => _applyTemplate(
+                                    title: 'Staff Flutter & Supabase Architect',
+                                    department: 'Engineering - Software & QA',
+                                    roleCategory: 'Mobile Engineering',
+                                    mustSkills: ['Flutter', 'Dart', 'Supabase', 'PostgreSQL', 'Riverpod'],
+                                    goodSkills: ['WebAssembly', 'CI/CD', 'Figma'],
+                                    expRange: const RangeValues(4, 8),
+                                    minSal: 2400000,
+                                    maxSal: 3800000,
+                                    summary: 'Architect high-throughput responsive Flutter apps across web, Android & iOS backed by Supabase PostgreSQL.',
+                                    responsibilities: 'Own mobile architecture, optimize render frames, review PRs & partner with Product.',
+                                  ),
+                                ),
+                                ActionChip(
+                                  avatar: const Icon(LucideIcons.server, size: 14, color: NaukriColors.emerald),
+                                  label: const Text('Backend SDE-2'),
+                                  onPressed: () => _applyTemplate(
+                                    title: 'Senior Backend Platform Engineer (Go / Postgres)',
+                                    department: 'Engineering - Software & QA',
+                                    roleCategory: 'Backend Architecture',
+                                    mustSkills: ['Go', 'PostgreSQL', 'Microservices', 'AWS', 'Docker'],
+                                    goodSkills: ['Kubernetes', 'Kafka', 'Redis'],
+                                    expRange: const RangeValues(3, 6),
+                                    minSal: 2000000,
+                                    maxSal: 3400000,
+                                    summary: 'Build resilient distributed APIs, search indexing pipelines, and multi-tenant data stores.',
+                                    responsibilities: 'Design low-latency SQL schemas, maintain 99.99% SLAs & lead incident postmortems.',
+                                  ),
+                                ),
+                                ActionChip(
+                                  avatar: const Icon(LucideIcons.compass, size: 14, color: NaukriColors.purple),
+                                  label: const Text('Product Manager'),
+                                  onPressed: () => _applyTemplate(
+                                    title: 'Senior Product Manager · B2B SaaS Growth',
+                                    department: 'Product Management',
+                                    roleCategory: 'Product Strategy',
+                                    mustSkills: ['Product Strategy', 'SQL', 'User Research', 'A/B Testing', 'Roadmapping'],
+                                    goodSkills: ['Figma', 'Mixpanel', 'PLG'],
+                                    expRange: const RangeValues(4, 8),
+                                    minSal: 2600000,
+                                    maxSal: 4200000,
+                                    summary: 'Drive recruiter workflow adoption, activation funnels, and AI matching experiences end-to-end.',
+                                    responsibilities: 'Write crisp PRDs, align engineering & design squads, and own quarterly retention KPIs.',
+                                  ),
+                                ),
+                                ActionChip(
+                                  avatar: const Icon(LucideIcons.sparkles, size: 14, color: NaukriColors.coralAccent),
+                                  label: const Text('AI / ML Engineer'),
+                                  onPressed: () => _applyTemplate(
+                                    title: 'Applied AI & LLM Systems Engineer',
+                                    department: 'Data Science & Analytics',
+                                    roleCategory: 'AI & Machine Learning',
+                                    mustSkills: ['Python', 'PyTorch', 'LLMs', 'RAG', 'PostgreSQL'],
+                                    goodSkills: ['pgvector', 'FastAPI', 'Eval Pipelines'],
+                                    expRange: const RangeValues(2, 6),
+                                    minSal: 2200000,
+                                    maxSal: 3800000,
+                                    summary: 'Productionize semantic search, resume parsing & ranking evaluation workflows at scale.',
+                                    responsibilities: 'Fine-tune retrieval pipelines, measure latency/quality tradeoffs & ship guardrails.',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                     const SizedBox(height: 18),
 

@@ -1,7 +1,9 @@
 import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/security/security_validators.dart';
 import '../../../shared/models/job_models.dart';
 import '../../../shared/models/resdex_models.dart';
+import '../../../shared/services/file_compression_service.dart';
 
 class RecruiterRepository {
   RecruiterRepository(this._client);
@@ -53,6 +55,16 @@ class RecruiterRepository {
 
   Future<void> updateJobStatus(int jobId, String status) async {
     await _client.from('jobs').update({'status': status}).eq('id', jobId);
+  }
+
+  Future<void> refreshJobFreshness(int jobId) async {
+    await _client.from('jobs').update({'last_recruiter_activity_at': DateTime.now().toIso8601String()}).eq('id', jobId);
+  }
+
+  Future<JobPosting?> fetchJobById(int jobId) async {
+    final row = await _client.from('jobs').select('*, organizations(*)').eq('id', jobId).maybeSingle();
+    if (row == null) return null;
+    return JobPosting.fromMap(Map<String, dynamic>.from(row as Map));
   }
 
   Future<List<ResdexCandidateItem>> searchResdex({
@@ -348,9 +360,17 @@ class RecruiterRepository {
   }
 
   Future<String?> uploadOrgLogo({required int orgId, required String fileName, required Uint8List bytes}) async {
-    final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : 'png';
-    final path = '$orgId/logo_${DateTime.now().millisecondsSinceEpoch}.$ext';
-    await _client.storage.from('company-logos').uploadBinary(path, bytes, fileOptions: const FileOptions(upsert: true));
+    final compressed = await FileCompressionService.compressForUpload(
+      bytes: bytes,
+      fileName: fileName,
+      kind: UploadKind.image,
+    );
+    final path = SecurityValidators.safeStorageObjectKey('$orgId', 'logo_${compressed.fileName}');
+    await _client.storage.from('company-logos').uploadBinary(
+          path,
+          compressed.bytes,
+          fileOptions: FileOptions(upsert: true, contentType: compressed.contentType),
+        );
     final publicUrl = _client.storage.from('company-logos').getPublicUrl(path);
     await _client.from('organizations').update({'logo_url': publicUrl}).eq('id', orgId);
     return publicUrl;
@@ -533,6 +553,36 @@ class RecruiterRepository {
         .eq('interviews.organization_id', orgId)
         .order('submitted_at', ascending: false)
         .limit(50);
+    return List<Map<String, dynamic>>.from(rows as List);
+  }
+
+  Future<List<Map<String, dynamic>>> fetchOrgConversations(int orgId) async {
+    final rows = await _client
+        .from('conversations')
+        .select('*, jobs(title), profiles!conversations_candidate_id_fkey(full_name, email)')
+        .eq('organization_id', orgId)
+        .order('last_message_at', ascending: false)
+        .limit(40);
+    return List<Map<String, dynamic>>.from(rows as List);
+  }
+
+  Future<List<Map<String, dynamic>>> fetchOrgTeamMembers(int orgId) async {
+    final rows = await _client
+        .from('org_members')
+        .select('*, profiles!org_members_user_id_fkey(full_name, email)')
+        .eq('organization_id', orgId)
+        .order('id', ascending: true)
+        .limit(40);
+    return List<Map<String, dynamic>>.from(rows as List);
+  }
+
+  Future<List<Map<String, dynamic>>> fetchOrgReleasedOffers(int orgId) async {
+    final rows = await _client
+        .from('job_offers')
+        .select('*, candidate_profiles!job_offers_candidate_id_fkey(headline, profiles!candidate_profiles_user_id_fkey(full_name))')
+        .eq('organization_id', orgId)
+        .order('created_at', ascending: false)
+        .limit(40);
     return List<Map<String, dynamic>>.from(rows as List);
   }
 }

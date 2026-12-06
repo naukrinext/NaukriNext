@@ -1,9 +1,12 @@
 import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/cache/local_cache.dart';
+import '../../../core/security/security_validators.dart';
 import '../../../shared/models/job_models.dart';
 import '../../../shared/models/resdex_models.dart';
 import '../../../shared/models/user_models.dart';
+import '../../../shared/services/file_compression_service.dart';
+import '../../../shared/services/resume_smart_parser.dart';
 
 class SeekerProfileBundle {
   const SeekerProfileBundle({
@@ -268,9 +271,17 @@ class SeekerRepository {
   Future<String> uploadAvatar({required String fileName, required Uint8List bytes}) async {
     final uid = _uid;
     if (uid == null) throw Exception('Please sign in first');
-    final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : 'png';
-    final path = '$uid/avatar_${DateTime.now().millisecondsSinceEpoch}.$ext';
-    await _client.storage.from('avatars').uploadBinary(path, bytes, fileOptions: const FileOptions(upsert: true));
+    final compressed = await FileCompressionService.compressForUpload(
+      bytes: bytes,
+      fileName: fileName,
+      kind: UploadKind.image,
+    );
+    final path = SecurityValidators.safeStorageObjectKey(uid, 'avatar_${compressed.fileName}');
+    await _client.storage.from('avatars').uploadBinary(
+          path,
+          compressed.bytes,
+          fileOptions: FileOptions(upsert: true, contentType: compressed.contentType),
+        );
     final publicUrl = _client.storage.from('avatars').getPublicUrl(path);
     await _client.from('profiles').update({'avatar_url': publicUrl}).eq('id', uid);
     return publicUrl;
@@ -282,55 +293,387 @@ class SeekerRepository {
     required Uint8List bytes,
     String parsedText = '',
     bool applyToProfile = true,
+    List<String> skillCatalog = const [],
+    List<String> cityCatalog = const [],
   }) async {
     final uid = _uid;
     if (uid == null) throw Exception('Not signed in');
+    final check = SecurityValidators.validateUploadFile(
+      fileName: fileName,
+      bytes: bytes,
+      kind: UploadKind.resume,
+    );
+    if (!check.isValid) throw Exception(check.error!);
     await _ensureCandidateProfile(uid);
-    final safeName = fileName.trim().replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-    final path = '$uid/${DateTime.now().millisecondsSinceEpoch}_$safeName';
-    await _client.storage.from('resumes').uploadBinary(path, bytes, fileOptions: const FileOptions(upsert: true));
+
+    // 1. EXTRACT & PARSE FULL RESUME DATA FIRST (from untouched raw bytes)
+    final extracted = await ResumeSmartParser.extractFromBytes(bytes, fileName: fileName);
+    var combinedText = parsedText.trim().length >= extracted.text.trim().length
+        ? parsedText.trim()
+        : extracted.text.trim();
+
+    Map<String, dynamic> serverData = const {};
+    try {
+      final resp = await _client.functions.invoke('parse-resume', body: {
+        if (combinedText.trim().isNotEmpty) 'raw_text': combinedText,
+        'apply_to_profile': false,
+      });
+      if (resp.data is Map) {
+        serverData = Map<String, dynamic>.from(resp.data as Map);
+      }
+    } catch (_) {}
+
+    final serverPreview = serverData['extracted_preview']?.toString() ?? '';
+    if (combinedText.trim().length < 40 && serverPreview.length > combinedText.trim().length) {
+      combinedText = serverPreview;
+    }
+
+    final mergedCatalog = <String>{
+      ...skillCatalog,
+      ...List<String>.from(serverData['detected_skills'] ?? const []),
+    }.toList();
+
+    final parsed = ResumeSmartParser.parse(
+      combinedText,
+      extractedLinks: extracted.links,
+      skillCatalog: mergedCatalog,
+      cityCatalog: cityCatalog,
+    );
+    final jsonPayload = parsed.toParsedJson();
+
+    // 2. GATHER & STORE ALL EXTRACTED DATA INTO PROFILE BEFORE UPLOADING COMPRESSED BINARY
+    Map<String, int> importedCounts = const {};
+    if (applyToProfile) {
+      importedCounts = await applyParsedResumeToProfile(parsed);
+    }
+
+    // 3. COMPRESS DOCUMENT TOWARD ~30 KB BEFORE STORAGE UPLOAD
+    final compressed = await FileCompressionService.compressForUpload(
+      bytes: bytes,
+      fileName: fileName,
+      kind: UploadKind.resume,
+      extractedText: parsed.rawText.isNotEmpty ? parsed.rawText : combinedText,
+    );
+
+    // 4. UPLOAD COMPRESSED BINARY TO SUPABASE STORAGE & SAVE RECORD
+    final path = SecurityValidators.safeStorageObjectKey(uid, compressed.fileName);
+    await _client.storage.from('resumes').uploadBinary(
+          path,
+          compressed.bytes,
+          fileOptions: FileOptions(upsert: true, contentType: compressed.contentType),
+        );
     await _client.from('candidate_resumes').update({'is_default': false}).eq('user_id', uid);
+    final storedText = parsed.rawText.isNotEmpty ? parsed.rawText : combinedText;
     final inserted = await _client
         .from('candidate_resumes')
         .insert({
           'user_id': uid,
           'title': title.isEmpty ? 'Resume' : title,
           'storage_path': path,
-          'file_name': fileName,
-          'file_size_bytes': bytes.length,
-          'parsed_text': parsedText,
+          'file_name': compressed.fileName,
+          'file_size_bytes': compressed.bytes.length,
+          'parsed_text': storedText.length > 30000 ? storedText.substring(0, 30000) : storedText,
+          'parsed_json': jsonPayload,
           'is_default': true,
         })
         .select()
         .single();
-    try {
-      final resp = await _client.functions.invoke('parse-resume', body: {
-        'resume_id': inserted['id'],
-        'storage_path': path,
-        'raw_text': parsedText,
-        'apply_to_profile': applyToProfile,
-      });
-      if (resp.data is Map) {
-        return Map<String, dynamic>.from(resp.data as Map);
-      }
-    } catch (_) {}
-    return const {};
+
+    final resumeId = (inserted['id'] as num).toInt();
+    return {
+      ...jsonPayload,
+      'resume_id': resumeId,
+      'parsed_data': parsed,
+      'imported_counts': importedCounts,
+      'original_bytes': compressed.originalBytesCount,
+      'compressed_bytes': compressed.compressedBytesCount,
+      'compression_label': compressed.summaryLabel,
+    };
   }
 
   Future<Map<String, dynamic>> reparseResume({
     required int resumeId,
     required String storagePath,
     bool applyToProfile = true,
+    List<String> skillCatalog = const [],
+    List<String> cityCatalog = const [],
   }) async {
-    final resp = await _client.functions.invoke('parse-resume', body: {
-      'resume_id': resumeId,
-      'storage_path': storagePath,
-      'apply_to_profile': applyToProfile,
-    });
-    if (resp.data is Map) {
-      return Map<String, dynamic>.from(resp.data as Map);
+    final uid = _uid;
+    if (uid == null) throw Exception('Not signed in');
+    final row = await _client
+        .from('candidate_resumes')
+        .select('storage_path, file_name, parsed_text')
+        .eq('id', resumeId)
+        .eq('user_id', uid)
+        .maybeSingle();
+
+    final resolvedPath = storagePath.isNotEmpty ? storagePath : (row?['storage_path']?.toString() ?? '');
+    final fileName = row?['file_name']?.toString() ?? 'resume.pdf';
+    var bestText = row?['parsed_text']?.toString() ?? '';
+    var extractedLinks = <String>[];
+
+    if (resolvedPath.isNotEmpty) {
+      try {
+        final rawBytes = await _client.storage.from('resumes').download(resolvedPath);
+        final ext = await ResumeSmartParser.extractFromBytes(rawBytes, fileName: fileName);
+        extractedLinks = ext.links;
+        if (ext.text.trim().length > bestText.trim().length || (!bestText.contains('\n') && ext.text.contains('\n'))) {
+          bestText = ext.text;
+        }
+      } catch (_) {}
     }
-    return const {};
+
+    return _finalizeResumeParse(
+      uid: uid,
+      resumeId: resumeId,
+      storagePath: resolvedPath,
+      seedText: bestText,
+      seedLinks: extractedLinks,
+      applyToProfile: applyToProfile,
+      skillCatalog: skillCatalog,
+      cityCatalog: cityCatalog,
+    );
+  }
+
+  Future<Map<String, dynamic>> _finalizeResumeParse({
+    required String uid,
+    required int resumeId,
+    required String storagePath,
+    required String seedText,
+    required List<String> seedLinks,
+    required bool applyToProfile,
+    required List<String> skillCatalog,
+    required List<String> cityCatalog,
+  }) async {
+    Map<String, dynamic> serverData = const {};
+    try {
+      final resp = await _client.functions.invoke('parse-resume', body: {
+        'resume_id': resumeId,
+        'storage_path': storagePath,
+        if (seedText.trim().isNotEmpty) 'raw_text': seedText,
+        'apply_to_profile': false,
+      });
+      if (resp.data is Map) {
+        serverData = Map<String, dynamic>.from(resp.data as Map);
+      }
+    } catch (_) {}
+
+    // Pick richest extracted text
+    var richText = seedText;
+    final serverPreview = serverData['extracted_preview']?.toString() ?? '';
+    if (richText.trim().length < 40 && serverPreview.length > richText.trim().length) {
+      richText = serverPreview;
+    }
+    if (richText.trim().length < 40) {
+      try {
+        final dbRow = await _client.from('candidate_resumes').select('parsed_text').eq('id', resumeId).maybeSingle();
+        final dbText = dbRow?['parsed_text']?.toString() ?? '';
+        if (dbText.length > richText.trim().length) richText = dbText;
+      } catch (_) {}
+    }
+
+    final mergedCatalog = <String>{
+      ...skillCatalog,
+      ...List<String>.from(serverData['detected_skills'] ?? const []),
+    }.toList();
+
+    final parsed = ResumeSmartParser.parse(
+      richText,
+      extractedLinks: seedLinks,
+      skillCatalog: mergedCatalog,
+      cityCatalog: cityCatalog,
+    );
+
+    final jsonPayload = parsed.toParsedJson();
+    try {
+      await _client
+          .from('candidate_resumes')
+          .update({
+            if (parsed.rawText.isNotEmpty)
+              'parsed_text': parsed.rawText.length > 30000 ? parsed.rawText.substring(0, 30000) : parsed.rawText,
+            'parsed_json': jsonPayload,
+          })
+          .eq('id', resumeId)
+          .eq('user_id', uid);
+    } catch (_) {}
+
+    Map<String, int> importedCounts = const {};
+    if (applyToProfile) {
+      importedCounts = await applyParsedResumeToProfile(parsed);
+    }
+
+    return {
+      ...jsonPayload,
+      'resume_id': resumeId,
+      'parsed_data': parsed,
+      'imported_counts': importedCounts,
+    };
+  }
+
+  /// Imports all selected structured resume sections into candidate tables without creating duplicates.
+  Future<Map<String, int>> applyParsedResumeToProfile(
+    ParsedResumeData data, {
+    bool applyIdentity = true,
+    bool applySummary = true,
+    bool applySkills = true,
+    bool applyExperiences = true,
+    bool applyProjects = true,
+    bool applyEducations = true,
+    bool applyCertifications = true,
+    bool applyLinks = true,
+  }) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Not signed in');
+    await _ensureCandidateProfile(uid);
+
+    int addedSkills = 0;
+    int addedExps = 0;
+    int addedProjects = 0;
+    int addedEdus = 0;
+    int addedCerts = 0;
+    int addedLinks = 0;
+
+    // 1. Identity & Core Profile Details
+    if (applyIdentity) {
+      final profPatch = <String, dynamic>{};
+      if ((data.fullName ?? '').trim().length >= 3) {
+        profPatch['full_name'] = data.fullName!.trim();
+      }
+      if ((data.phone ?? '').trim().length >= 7) {
+        profPatch['phone'] = data.phone!.trim();
+      }
+      if (profPatch.isNotEmpty) {
+        await _client.from('profiles').update(profPatch).eq('id', uid);
+      }
+    }
+
+    final existingCp = await _client
+        .from('candidate_profiles')
+        .select('headline, summary, current_designation, current_company, current_city_name, total_experience_months, career_prefs')
+        .eq('user_id', uid)
+        .maybeSingle();
+
+    final cpPatch = <String, dynamic>{
+      'profile_refreshed_at': DateTime.now().toIso8601String(),
+    };
+    if (applyIdentity) {
+      if ((data.headline ?? '').trim().isNotEmpty) cpPatch['headline'] = data.headline!.trim();
+      if ((data.currentDesignation ?? '').trim().isNotEmpty) cpPatch['current_designation'] = data.currentDesignation!.trim();
+      if ((data.currentCompany ?? '').trim().isNotEmpty) cpPatch['current_company'] = data.currentCompany!.trim();
+      if ((data.city ?? '').trim().isNotEmpty) cpPatch['current_city_name'] = data.city!.trim();
+      if (data.detectedYears != null && data.detectedYears! > 0) {
+        cpPatch['total_experience_months'] = (data.detectedYears! * 12).round();
+        cpPatch['work_status'] = 'experienced';
+      } else if (data.experiences.isEmpty && data.educations.isNotEmpty) {
+        cpPatch['work_status'] = 'fresher';
+      }
+      if (data.languages.isNotEmpty) {
+        final prefs = Map<String, dynamic>.from((existingCp?['career_prefs'] as Map?) ?? const {});
+        prefs['languages'] = data.languages;
+        cpPatch['career_prefs'] = prefs;
+      }
+    }
+    if (applySummary && (data.summary ?? '').trim().isNotEmpty) {
+      cpPatch['summary'] = data.summary!.trim();
+    }
+    await _client.from('candidate_profiles').update(cpPatch).eq('user_id', uid);
+
+    // 2. Skills (Upsert without duplication)
+    if (applySkills && data.skills.isNotEmpty) {
+      for (final sk in data.skills.take(30)) {
+        await _client.from('candidate_skills').upsert(
+          {
+            'user_id': uid,
+            'skill_name': sk.trim(),
+            'proficiency': 'intermediate',
+          },
+          onConflict: 'user_id,skill_name',
+        );
+        addedSkills++;
+      }
+    }
+
+    // 3. Work Experience Entries (Dedup by company + designation)
+    if (applyExperiences && data.experiences.isNotEmpty) {
+      final existingRows = await _client.from('candidate_experiences').select('company_name, designation').eq('user_id', uid);
+      final seen = (existingRows as List)
+          .map((e) => '${(e['company_name'] ?? '').toString().toLowerCase()}|${(e['designation'] ?? '').toString().toLowerCase()}')
+          .toSet();
+      for (final exp in data.experiences) {
+        final key = '${exp.companyName.toLowerCase()}|${exp.designation.toLowerCase()}';
+        if (seen.contains(key)) continue;
+        seen.add(key);
+        await _client.from('candidate_experiences').insert({...exp.toMap(), 'user_id': uid});
+        addedExps++;
+      }
+    }
+
+    // 4. Education / Studies (Dedup by degree + institute)
+    if (applyEducations && data.educations.isNotEmpty) {
+      final existingRows = await _client.from('candidate_educations').select('degree_name, institute_name').eq('user_id', uid);
+      final seen = (existingRows as List)
+          .map((e) => '${(e['degree_name'] ?? '').toString().toLowerCase()}|${(e['institute_name'] ?? '').toString().toLowerCase()}')
+          .toSet();
+      for (final ed in data.educations) {
+        final key = '${ed.degreeName.toLowerCase()}|${ed.instituteName.toLowerCase()}';
+        if (seen.contains(key)) continue;
+        seen.add(key);
+        await _client.from('candidate_educations').insert({...ed.toMap(), 'user_id': uid});
+        addedEdus++;
+      }
+    }
+
+    // 5. Projects (Dedup by project title)
+    if (applyProjects && data.projects.isNotEmpty) {
+      final existingRows = await _client.from('candidate_projects').select('title').eq('user_id', uid);
+      final seen = (existingRows as List).map((e) => (e['title'] ?? '').toString().toLowerCase()).toSet();
+      for (final p in data.projects) {
+        final key = p.title.toLowerCase();
+        if (seen.contains(key)) continue;
+        seen.add(key);
+        await _client.from('candidate_projects').insert({...p.toMap(), 'user_id': uid});
+        addedProjects++;
+      }
+    }
+
+    // 6. Certifications, Achievements, Awards & Online Profile Links
+    if ((applyCertifications || applyLinks) && data.certifications.isNotEmpty) {
+      final existingRows = await _client.from('candidate_certifications').select('kind, title, url').eq('user_id', uid);
+      final seenTitles = (existingRows as List)
+          .map((e) => '${(e['kind'] ?? '').toString().toLowerCase()}|${(e['title'] ?? '').toString().toLowerCase()}')
+          .toSet();
+      final seenUrls = (existingRows)
+          .map((e) => (e['url'] ?? '').toString().toLowerCase().trim())
+          .where((u) => u.isNotEmpty)
+          .toSet();
+
+      for (final c in data.certifications) {
+        final isOnlineProfile = c.kind == 'online_profile';
+        if (isOnlineProfile && !applyLinks) continue;
+        if (!isOnlineProfile && !applyCertifications) continue;
+        final urlKey = (c.url ?? '').toLowerCase().trim();
+        final titleKey = '${c.kind.toLowerCase()}|${c.title.toLowerCase()}';
+        if (urlKey.isNotEmpty && seenUrls.contains(urlKey)) continue;
+        if (!isOnlineProfile && seenTitles.contains(titleKey)) continue;
+        seenTitles.add(titleKey);
+        if (urlKey.isNotEmpty) seenUrls.add(urlKey);
+        await _client.from('candidate_certifications').insert({...c.toMap(), 'user_id': uid});
+        if (isOnlineProfile) {
+          addedLinks++;
+        } else {
+          addedCerts++;
+        }
+      }
+    }
+
+    return {
+      'skills': addedSkills,
+      'experiences': addedExps,
+      'projects': addedProjects,
+      'educations': addedEdus,
+      'certifications': addedCerts,
+      'links': addedLinks,
+    };
   }
 
   Future<String> getResumeSignedUrl(String storagePath) async {

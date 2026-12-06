@@ -37,8 +37,9 @@ Deno.serve(async (req: Request) => {
 
     const uid = userData.user.id;
     const { job_id, resume_id, custom_resume_text } = await req.json();
-    if (!job_id) {
-      return new Response(JSON.stringify({ error: "job_id is required" }), {
+    const numericJobId = Number(job_id);
+    if (!Number.isInteger(numericJobId) || numericJobId <= 0) {
+      return new Response(JSON.stringify({ error: "Valid positive integer job_id is required" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -68,7 +69,7 @@ Deno.serve(async (req: Request) => {
       .select("skill_name")
       .eq("user_id", uid);
 
-    let resumeText = String(custom_resume_text ?? "").trim();
+    let resumeText = String(custom_resume_text ?? "").trim().slice(0, 50000);
     let resumeLabel = "Profile Summary";
 
     // Look up explicit resume OR default resume from candidate_resumes
@@ -176,7 +177,8 @@ Deno.serve(async (req: Request) => {
       },
     );
   } catch (err) {
-    return new Response(JSON.stringify({ error: String(err) }), {
+    console.error("analyze-ats-match error", err);
+    return new Response(JSON.stringify({ error: "ATS analysis could not be completed" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

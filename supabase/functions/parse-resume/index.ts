@@ -39,8 +39,14 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const { resume_id, storage_path, raw_text, apply_to_profile = true } = body ?? {};
 
-    let textInput = String(raw_text ?? "").trim();
+    let textInput = String(raw_text ?? "").trim().slice(0, 50000);
     let resolvedPath = String(storage_path ?? "").trim();
+    if (resolvedPath.includes("..") || (resolvedPath && !resolvedPath.startsWith(`${uid}/`))) {
+      return new Response(JSON.stringify({ error: "Forbidden storage object path" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     let fileName = resolvedPath.split("/").pop() ?? "resume.pdf";
 
     if (resume_id && (!resolvedPath || !textInput)) {
@@ -63,6 +69,12 @@ Deno.serve(async (req: Request) => {
     if (textInput.length < 30 && resolvedPath) {
       const { data: blob, error: dlErr } = await client.storage.from("resumes").download(resolvedPath);
       if (!dlErr && blob) {
+        if (blob.size > 8 * 1024 * 1024) {
+          return new Response(JSON.stringify({ error: "Resume exceeds 8 MB parsing limit" }), {
+            status: 413,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
         const bytes = new Uint8Array(await blob.arrayBuffer());
         const extracted = await extractTextFromResumeBytes(bytes, fileName);
         if (extracted.length > textInput.length) {
@@ -164,7 +176,8 @@ Deno.serve(async (req: Request) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
-    return new Response(JSON.stringify({ error: String(err) }), {
+    console.error("parse-resume error", err);
+    return new Response(JSON.stringify({ error: "Resume parsing failed" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

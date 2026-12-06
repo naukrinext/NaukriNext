@@ -147,6 +147,14 @@ class AuthController extends Notifier<AuthSessionState> {
         return;
       }
 
+      final bootProf = boot['profile'];
+      final status = (bootProf is Map ? bootProf['account_status']?.toString() : null) ?? 'active';
+      if (status != 'active') {
+        await LocalAppCache.clearUser(user.id);
+        state = _parseBootstrapState(user, boot);
+        return;
+      }
+
       LocalAppCache.saveBootMap(user.id, boot);
       state = _parseBootstrapState(user, boot);
     } catch (_) {
@@ -218,9 +226,61 @@ final taxonomyProvider = FutureProvider<TaxonomyBundle>((ref) async {
   return TaxonomyBundle.parseMap(map);
 });
 
+/// Resolves which portal's notifications should be shown for [profile].
+String resolveNotificationPortalRole(AppProfile? profile) {
+  if (profile == null) return 'guest';
+  if (profile.isAdmin || profile.activeRole == 'admin') return 'admin';
+  if (profile.activeRole == 'recruiter' || profile.isRecruiter) return 'recruiter';
+  return 'seeker';
+}
+
+/// Filters raw notification rows so cross-role alerts (such as candidate
+/// `profile_viewed` alerts or seeker-only routes) never surface on the
+/// wrong portal bell.
+List<NotificationItem> filterNotificationsForPortalRole(
+  List<NotificationItem> items, {
+  required String portalRole,
+}) {
+  const seekerOnlyTypes = {
+    'profile_viewed',
+    'followed_job_alert',
+    'application_status',
+    'stage_changed',
+    'nvite',
+    'offer_released',
+  };
+  const recruiterOnlyTypes = {
+    'new_application',
+    'interview_confirmed',
+  };
+
+  return items.where((n) {
+    final route = (n.actionRoute ?? '').trim();
+    if (portalRole == 'recruiter') {
+      if (seekerOnlyTypes.contains(n.type)) return false;
+      if (route.startsWith('/seeker') || route.startsWith('/admin')) return false;
+      return true;
+    }
+    if (portalRole == 'admin') {
+      if (seekerOnlyTypes.contains(n.type) || recruiterOnlyTypes.contains(n.type)) return false;
+      if (route.startsWith('/seeker') || route.startsWith('/recruiter')) return false;
+      return true;
+    }
+    if (portalRole == 'seeker') {
+      if (recruiterOnlyTypes.contains(n.type)) return false;
+      if (route.startsWith('/recruiter') || route.startsWith('/admin')) return false;
+      return true;
+    }
+    return false;
+  }).toList();
+}
+
 final unreadNotificationsProvider = StreamProvider<List<NotificationItem>>((ref) {
   final uid = ref.watch(authControllerProvider.select((a) => a.profile?.id));
-  if (uid == null || uid.isEmpty) {
+  final portalRole = ref.watch(
+    authControllerProvider.select((a) => resolveNotificationPortalRole(a.profile)),
+  );
+  if (uid == null || uid.isEmpty || portalRole == 'guest') {
     return Stream.value(const []);
   }
   final client = ref.read(supabaseClientProvider);
@@ -230,7 +290,12 @@ final unreadNotificationsProvider = StreamProvider<List<NotificationItem>>((ref)
       .eq('user_id', uid)
       .order('created_at', ascending: false)
       .limit(30)
-      .map((rows) => rows.map(NotificationItem.fromMap).toList());
+      .map(
+        (rows) => filterNotificationsForPortalRole(
+          rows.map(NotificationItem.fromMap).toList(),
+          portalRole: portalRole,
+        ),
+      );
 });
 
 final platformAnnouncementProvider = FutureProvider<Map<String, dynamic>>((ref) async {
@@ -245,4 +310,18 @@ final platformAnnouncementProvider = FutureProvider<Map<String, dynamic>>((ref) 
     return Map<String, dynamic>.from(val);
   }
   return const {'enabled': false, 'title': '', 'message': ''};
+});
+
+final platformMaintenanceProvider = FutureProvider<Map<String, dynamic>>((ref) async {
+  final client = ref.read(supabaseClientProvider);
+  final row = await client
+      .from('system_settings')
+      .select('value')
+      .eq('key', 'maintenance_mode')
+      .maybeSingle();
+  final val = row?['value'];
+  if (val is Map) {
+    return Map<String, dynamic>.from(val);
+  }
+  return const {'read_only_mode': false};
 });

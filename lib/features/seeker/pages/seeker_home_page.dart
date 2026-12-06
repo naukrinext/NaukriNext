@@ -22,7 +22,113 @@ class SeekerHomePage extends ConsumerStatefulWidget {
 }
 
 class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
-  String _feedTab = 'recommended'; // recommended | hot | early | remote | campus | saved
+  final _mobileSearchCtrl = TextEditingController();
+  String _feedTab = 'recommended'; // recommended | hot | early | remote | campus | saved | following
+
+  @override
+  void dispose() {
+    _mobileSearchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _triggerSearch(String query, [int? exp, String city = '']) {
+    final params = <String, String>{};
+    if (query.trim().isNotEmpty) params['q'] = query.trim();
+    if (city.trim().isNotEmpty) params['city'] = city.trim();
+    if (exp != null) params['exp'] = exp.toString();
+    final uri = Uri(path: '/seeker/search', queryParameters: params.isEmpty ? null : params);
+    context.go(uri.toString());
+  }
+
+  void _openMoreActionsSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Explore More Career Tools', style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: NaukriColors.navyInk)),
+              const SizedBox(height: 12),
+              GridView.count(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: 3,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 1.05,
+                children: [
+                  NaukriQuickActionTile(
+                    icon: LucideIcons.building2,
+                    label: 'Companies',
+                    iconColor: NaukriColors.primaryBlue,
+                    iconBgColor: NaukriColors.primaryBlueTint,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      context.go('/seeker/companies');
+                    },
+                  ),
+                  NaukriQuickActionTile(
+                    icon: LucideIcons.fileText,
+                    label: 'Applies',
+                    iconColor: NaukriColors.emerald,
+                    iconBgColor: NaukriColors.emeraldTint,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      context.go('/seeker/applications');
+                    },
+                  ),
+                  NaukriQuickActionTile(
+                    icon: LucideIcons.mailCheck,
+                    label: 'Inbox',
+                    iconColor: NaukriColors.coralAccent,
+                    iconBgColor: NaukriColors.coralTint,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      context.go('/seeker/inbox');
+                    },
+                  ),
+                  NaukriQuickActionTile(
+                    icon: LucideIcons.graduationCap,
+                    label: 'Campus',
+                    iconColor: NaukriColors.purple,
+                    iconBgColor: NaukriColors.purpleTint,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      context.go('/seeker/campus');
+                    },
+                  ),
+                  NaukriQuickActionTile(
+                    icon: LucideIcons.calculator,
+                    label: 'Offer Vault',
+                    iconColor: const Color(0xFF0284C7),
+                    iconBgColor: const Color(0xFFE0F2FE),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      context.go('/seeker/offer-vault');
+                    },
+                  ),
+                  NaukriQuickActionTile(
+                    icon: LucideIcons.user,
+                    label: 'My Profile',
+                    iconColor: NaukriColors.amber,
+                    iconBgColor: NaukriColors.amberTint,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      context.go('/seeker/profile');
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,131 +136,357 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
     final auth = ref.watch(authControllerProvider);
     final bundleAsync = ref.watch(seekerProfileBundleProvider);
     final jobsAsync = ref.watch(seekerDashboardJobsProvider);
-    final minisAsync = ref.watch(cmsMinisProvider);
     final companiesAsync = ref.watch(seekerCompaniesProvider);
     final nvitesAsync = ref.watch(seekerNvitesProvider);
+
+    final isMobile = tier == ScreenTier.mobile;
+    final hPad = isMobile ? 14.0 : 24.0;
 
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(seekerDashboardJobsProvider);
         ref.invalidate(seekerProfileBundleProvider);
-        ref.invalidate(cmsMinisProvider);
         ref.invalidate(seekerFollowingFeedProvider);
       },
       child: SingleChildScrollView(
-        padding: EdgeInsets.symmetric(
-          horizontal: tier == ScreenTier.mobile ? 14 : 24,
-          vertical: 18,
-        ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Hero Search Banner (Crisp Authentic Naukri Header)
-            Container(
-              padding: EdgeInsets.all(tier == ScreenTier.mobile ? 16 : 22),
-              decoration: BoxDecoration(
-                color: NaukriColors.card,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: NaukriColors.hairline),
-                boxShadow: const [
-                  BoxShadow(color: Color(0x06121224), blurRadius: 14, offset: Offset(0, 4)),
-                ],
-              ),
+            // Royal Blue Hero + Portrait strictly on Mobile; Desktop/Tablet keeps clean crisp white search hero
+            if (isMobile) _buildRoyalBlueMobileHero(context, auth),
+
+            Padding(
+              padding: EdgeInsets.fromLTRB(hPad, isMobile ? 16 : 18, hPad, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    auth.isSignedIn ? 'Find your dream job, ${auth.profile!.fullName.split(" ").first}' : 'Find your dream job now',
-                    style: Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: tier == ScreenTier.mobile ? 22 : 28),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    '100% KYC-Verified Employers · Anti-Ghost Hiring Pulse · AI ATS Resume Diff',
-                    style: TextStyle(fontSize: 14, color: NaukriColors.slateText),
-                  ),
-                  const SizedBox(height: 16),
-                  NaukriPillSearchBar(
-                    onSearch: (q, exp, city) {
-                      final params = <String, String>{};
-                      if (q.trim().isNotEmpty) params['q'] = q.trim();
-                      if (city.trim().isNotEmpty) params['city'] = city.trim();
-                      if (exp != null) params['exp'] = exp.toString();
-                      final uri = Uri(path: '/seeker/search', queryParameters: params.isEmpty ? null : params);
-                      context.go(uri.toString());
-                    },
-                  ),
-                  const SizedBox(height: 14),
-                  // Quick Naukri Category Chips
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _QuickDiscoverChip(LucideIcons.laptop, 'Remote', () => context.go('/seeker/search?mode=wfh')),
-                        _QuickDiscoverChip(LucideIcons.flame, 'Hot Vacancies', () => context.go('/seeker/search?type=hot_vacancy')),
-                        _QuickDiscoverChip(LucideIcons.building2, 'MNCs & Unicorns', () => context.go('/seeker/companies')),
-                        _QuickDiscoverChip(LucideIcons.graduationCap, 'Naukri Campus', () => context.go('/seeker/campus')),
-                        _QuickDiscoverChip(LucideIcons.qrCode, 'Walk-In QR Drives', () => context.go('/seeker/campus?tab=qr')),
-                        _QuickDiscoverChip(LucideIcons.award, 'Skill Badges', () => context.go('/seeker/assessments')),
-                        _QuickDiscoverChip(LucideIcons.calculator, 'Offer Calculator', () => context.go('/seeker/offer-vault')),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
+                  if (!isMobile) ...[
+                    _buildDesktopHeroSearchCard(context, auth),
+                    const SizedBox(height: 20),
+                  ] else ...[
+                    // 8-Tile Rounded Quick-Action Icon Grid (mobile layout)
+                    _buildQuickActionGrid(context, tier),
+                    const SizedBox(height: 20),
+                  ],
 
-            // 3-Column Desktop / 2-Column Tablet / 1-Column Mobile Workspace
-            if (tier == ScreenTier.desktop)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 280,
-                    child: _buildLeftProfileRail(context, auth, bundleAsync.value),
-                  ),
-                  const SizedBox(width: 20),
-                  Expanded(
-                    child: _buildCenterJobFeed(context, jobsAsync, minisAsync, companiesAsync),
-                  ),
-                  const SizedBox(width: 20),
-                  SizedBox(
-                    width: 300,
-                    child: _buildRightInsightsRail(context, auth, bundleAsync.value, nvitesAsync.value ?? const []),
-                  ),
-                ],
-              )
-            else if (tier == ScreenTier.tablet)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 260,
-                    child: Column(
+                  // 3-Column Desktop / 2-Column Tablet / 1-Column Mobile Feed & Rails
+                  if (tier == ScreenTier.desktop)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        SizedBox(
+                          width: 280,
+                          child: _buildLeftProfileRail(context, auth, bundleAsync.value),
+                        ),
+                        const SizedBox(width: 20),
+                        Expanded(
+                          child: _buildCenterJobFeed(context, jobsAsync, companiesAsync),
+                        ),
+                        const SizedBox(width: 20),
+                        SizedBox(
+                          width: 300,
+                          child: _buildRightInsightsRail(context, auth, bundleAsync.value, nvitesAsync.value ?? const []),
+                        ),
+                      ],
+                    )
+                  else if (tier == ScreenTier.tablet)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 260,
+                          child: Column(
+                            children: [
+                              _buildLeftProfileRail(context, auth, bundleAsync.value),
+                              const SizedBox(height: 16),
+                              _buildRightInsightsRail(context, auth, bundleAsync.value, nvitesAsync.value ?? const []),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(child: _buildCenterJobFeed(context, jobsAsync, companiesAsync)),
+                      ],
+                    )
+                  else
+                    Column(
+                      children: [
+                        _buildCenterJobFeed(context, jobsAsync, companiesAsync),
+                        const SizedBox(height: 18),
                         _buildLeftProfileRail(context, auth, bundleAsync.value),
                         const SizedBox(height: 16),
                         _buildRightInsightsRail(context, auth, bundleAsync.value, nvitesAsync.value ?? const []),
                       ],
                     ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(child: _buildCenterJobFeed(context, jobsAsync, minisAsync, companiesAsync)),
-                ],
-              )
-            else
-              Column(
-                children: [
-                  _buildLeftProfileRail(context, auth, bundleAsync.value),
-                  const SizedBox(height: 16),
-                  _buildCenterJobFeed(context, jobsAsync, minisAsync, companiesAsync),
-                  const SizedBox(height: 16),
-                  _buildRightInsightsRail(context, auth, bundleAsync.value, nvitesAsync.value ?? const []),
                 ],
               ),
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildDesktopHeroSearchCard(BuildContext context, AuthSessionState auth) {
+    final firstName = auth.isSignedIn ? auth.profile!.fullName.trim().split(' ').first : '';
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: NaukriColors.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: NaukriColors.hairline),
+        boxShadow: const [
+          BoxShadow(color: Color(0x06121224), blurRadius: 14, offset: Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            auth.isSignedIn && firstName.isNotEmpty
+                ? 'Find your dream job, $firstName'
+                : 'Find your dream job now',
+            style: Theme.of(context).textTheme.displaySmall?.copyWith(fontSize: 28),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            '100% KYC-Verified Employers · Anti-Ghost Hiring Pulse · AI ATS Resume Diff',
+            style: TextStyle(fontSize: 14, color: NaukriColors.slateText),
+          ),
+          const SizedBox(height: 16),
+          NaukriPillSearchBar(
+            onSearch: (q, exp, city) => _triggerSearch(q, exp, city),
+          ),
+          const SizedBox(height: 14),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _QuickDiscoverChip(LucideIcons.laptop, 'Remote', () => context.go('/seeker/search?mode=wfh')),
+                _QuickDiscoverChip(LucideIcons.flame, 'Hot Vacancies', () => context.go('/seeker/search?type=hot_vacancy')),
+                _QuickDiscoverChip(LucideIcons.building2, 'MNCs & Unicorns', () => context.go('/seeker/companies')),
+                _QuickDiscoverChip(LucideIcons.graduationCap, 'Naukri Campus', () => context.go('/seeker/campus')),
+                _QuickDiscoverChip(LucideIcons.qrCode, 'Walk-In QR Drives', () => context.go('/seeker/campus?tab=qr')),
+                _QuickDiscoverChip(LucideIcons.award, 'Skill Badges', () => context.go('/seeker/assessments')),
+                _QuickDiscoverChip(LucideIcons.calculator, 'Offer Calculator', () => context.go('/seeker/offer-vault')),
+                _QuickDiscoverChip(LucideIcons.bookmark, 'Saved Jobs', () => context.go('/seeker/applications?tab=1')),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRoyalBlueMobileHero(BuildContext context, AuthSessionState auth) {
+    final w = MediaQuery.sizeOf(context).width;
+    final showPortrait = w >= 350;
+    final portraitWidth = w < 400 ? 132.0 : 156.0;
+
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [NaukriColors.heroNavyDark, NaukriColors.heroBlueMid, NaukriColors.primaryBlue],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SafeArea(
+        bottom: false,
+        top: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: NaukriBrandLogo(portalLabel: 'Dream • Apply • Grow', compact: true, onDark: true),
+                  ),
+                  if (auth.isSignedIn) const NaukriNotificationsBellButton(onDark: true),
+                  NaukriAccountMenuButton(auth: auth, onDark: true),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.bottomLeft,
+                children: [
+                  if (showPortrait)
+                    Positioned(
+                      right: -6,
+                      bottom: 0,
+                      width: portraitWidth + 24,
+                      height: 172,
+                      child: Image.asset(
+                        'assets/images/hero_career_portrait.png',
+                        fit: BoxFit.contain,
+                        alignment: Alignment.bottomRight,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      ),
+                    ),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: showPortrait ? 168 : 0),
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(6, 8, showPortrait ? portraitWidth - 2 : 6, 18),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Your Next\nCareer Move\nStarts Here!',
+                            style: TextStyle(
+                              fontSize: w < 360 ? 20 : 23,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                              height: 1.15,
+                              letterSpacing: -0.4,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Find Genuine Jobs, Walk-in Interviews & Grow Your Career',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: Colors.white.withValues(alpha: 0.90),
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              // Crisp white pill search bar strictly inside the Royal Blue container
+              Material(
+                elevation: 6,
+                shadowColor: const Color(0x33072B7E),
+                color: NaukriColors.card,
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  height: 50,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: NaukriColors.card,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(LucideIcons.search, size: 18, color: NaukriColors.mutedText),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: _mobileSearchCtrl,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: (v) => _triggerSearch(v),
+                          decoration: const InputDecoration(
+                            hintText: 'Search jobs by skills, location...',
+                            hintStyle: TextStyle(fontSize: 13.5, color: NaukriColors.mutedText),
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            isDense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Search Jobs',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => _triggerSearch(_mobileSearchCtrl.text),
+                        icon: const CircleAvatar(
+                          radius: 15,
+                          backgroundColor: NaukriColors.primaryBlueTint,
+                          child: Icon(LucideIcons.arrowRight, size: 15, color: NaukriColors.primaryBlue),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickActionGrid(BuildContext context, ScreenTier tier) {
+    final tiles = [
+      NaukriQuickActionTile(
+        icon: LucideIcons.briefcase,
+        label: 'All Jobs',
+        iconColor: NaukriColors.primaryBlue,
+        iconBgColor: const Color(0xFFEAF1FF),
+        onTap: () => context.go('/seeker/search'),
+      ),
+      NaukriQuickActionTile(
+        icon: LucideIcons.qrCode,
+        label: 'Walk-ins',
+        iconColor: const Color(0xFF0F9D7A),
+        iconBgColor: const Color(0xFFE6FAF5),
+        onTap: () => context.go('/seeker/campus?tab=qr'),
+      ),
+      NaukriQuickActionTile(
+        icon: LucideIcons.sparkles,
+        label: 'Freshers',
+        iconColor: const Color(0xFF2563EB),
+        iconBgColor: const Color(0xFFEBF5FF),
+        onTap: () => context.go('/seeker/search?exp=0'),
+      ),
+      NaukriQuickActionTile(
+        icon: LucideIcons.laptop,
+        label: 'Remote',
+        iconColor: const Color(0xFF0EA5A4),
+        iconBgColor: const Color(0xFFE8FBF4),
+        onTap: () => context.go('/seeker/search?mode=wfh'),
+      ),
+      NaukriQuickActionTile(
+        icon: LucideIcons.bookmark,
+        label: 'Saved Jobs',
+        iconColor: NaukriColors.purple,
+        iconBgColor: const Color(0xFFF3EEFF),
+        onTap: () => context.go('/seeker/applications?tab=1'),
+      ),
+      NaukriQuickActionTile(
+        icon: LucideIcons.circleCheck,
+        label: 'Skill Test',
+        iconColor: const Color(0xFF4F46E5),
+        iconBgColor: const Color(0xFFEEF2FF),
+        onTap: () => context.go('/seeker/assessments'),
+      ),
+      NaukriQuickActionTile(
+        icon: LucideIcons.calculator,
+        label: 'Offer Calc',
+        iconColor: const Color(0xFF1D4ED8),
+        iconBgColor: const Color(0xFFEDF2FF),
+        onTap: () => context.go('/seeker/offer-vault'),
+      ),
+      NaukriQuickActionTile(
+        icon: LucideIcons.ellipsis,
+        label: 'More',
+        iconColor: const Color(0xFF0284C7),
+        iconBgColor: const Color(0xFFEBF5FF),
+        onTap: _openMoreActionsSheet,
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cols = tier == ScreenTier.desktop ? 8 : 4;
+        const spacing = 10.0;
+        final itemW = ((constraints.maxWidth - spacing * (cols - 1)) / cols).clamp(64.0, 220.0);
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: tiles.map((t) => SizedBox(width: itemW, child: t)).toList(),
+        );
+      },
     );
   }
 
@@ -174,7 +506,6 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
                 width: double.infinity,
                 child: FilledButton(
                   onPressed: () => context.go('/auth?mode=register'),
-                  style: FilledButton.styleFrom(backgroundColor: NaukriColors.coralAccent),
                   child: const Text('Register for Free'),
                 ),
               ),
@@ -225,14 +556,14 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: NaukriColors.primaryBlueTint.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: NaukriColors.primaryBlueTint.withValues(alpha: 0.65), borderRadius: BorderRadius.circular(12)),
               child: Row(
                 children: [
                   Expanded(
                     child: Column(
                       children: [
                         Text('${bundle?.profileViewsCount ?? 0}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue)),
-                        const Text('Search Appearances', style: TextStyle(fontSize: 10.5, color: NaukriColors.slateText), textAlign: TextAlign.center),
+                        const Text('Search Views', style: TextStyle(fontSize: 10.5, color: NaukriColors.slateText), textAlign: TextAlign.center),
                       ],
                     ),
                   ),
@@ -240,8 +571,8 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
                   Expanded(
                     child: Column(
                       children: [
-                        Text('${bundle?.profileViewsCount ?? 0}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue)),
-                        const Text('Recruiter Actions', style: TextStyle(fontSize: 10.5, color: NaukriColors.slateText), textAlign: TextAlign.center),
+                        Text('${bundle?.followedOrgsCount ?? 0}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue)),
+                        const Text('Following', style: TextStyle(fontSize: 10.5, color: NaukriColors.slateText), textAlign: TextAlign.center),
                       ],
                     ),
                   ),
@@ -276,6 +607,7 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
             const SizedBox(height: 10),
             const Divider(),
             _RailLink(LucideIcons.fileText, 'My Applications', () => context.go('/seeker/applications')),
+            _RailLink(LucideIcons.bookmark, 'Saved Jobs', () => context.go('/seeker/applications?tab=1')),
             _RailLink(LucideIcons.mailCheck, 'NVites & Recruiter Chat', () => context.go('/seeker/inbox')),
             _RailLink(LucideIcons.award, 'Verified Skill Badges', () => context.go('/seeker/assessments')),
             _RailLink(LucideIcons.calculator, 'Offer Vault & CTC Calc', () => context.go('/seeker/offer-vault')),
@@ -289,16 +621,12 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
   Widget _buildCenterJobFeed(
     BuildContext context,
     AsyncValue<List<JobPosting>> jobsAsync,
-    AsyncValue<List<CmsMiniItem>> minisAsync,
     AsyncValue<List<OrganizationSummary>> companiesAsync,
   ) {
     final allJobs = jobsAsync.value ?? const [];
-    final minis = minisAsync.value ?? const [];
     final companies = companiesAsync.value ?? const [];
 
-    final savedAsync = _feedTab == 'saved'
-        ? ref.watch(seekerSavedJobsProvider)
-        : const AsyncData<List<JobPosting>>([]);
+    final savedAsync = ref.watch(seekerSavedJobsProvider);
     final followAsync = (_feedTab == 'following')
         ? ref.watch(seekerFollowingFeedProvider)
         : const AsyncData<Map<String, dynamic>>({});
@@ -331,103 +659,46 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Top Companies Hiring Now (Clean 1-col Mobile / 2-col Desktop Card Grid)
-        if (companies.isNotEmpty) ...[
-          Row(
-            children: [
-              const Expanded(
-                child: Text('Top Companies Hiring Now', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800), overflow: TextOverflow.ellipsis),
+        // Recommended Jobs Section Header matching reference image
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Recommended Jobs',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: NaukriColors.navyInk),
               ),
-              TextButton(onPressed: () => context.go('/seeker/companies'), child: const Text('View All')),
-            ],
-          ),
-          const SizedBox(height: 10),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final twoCol = constraints.maxWidth >= 520;
-              final tileW = twoCol ? (constraints.maxWidth - 12) / 2 : constraints.maxWidth;
-              return Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: companies.take(4).map((c) {
-                  return SizedBox(
-                    width: tileW,
-                    child: NaukriHoverSurface(
-                      onTap: () => context.go('/seeker/companies?orgId=${c.id}'),
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 20,
-                            backgroundColor: NaukriColors.primaryBlueTint,
-                            child: Text(
-                              c.name.isNotEmpty ? c.name[0].toUpperCase() : 'C',
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
-                                    ),
-                                    if (c.isVerified) ...[
-                                      const SizedBox(width: 5),
-                                      const Icon(LucideIcons.badgeCheck, size: 15, color: NaukriColors.primaryBlue),
-                                    ],
-                                  ],
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${c.industryName} · ${c.hqCity}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12.5, color: NaukriColors.mutedText),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (c.avgRating > 0) ...[
-                            const SizedBox(width: 8),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.star_rounded, size: 16, color: Color(0xFFF59E0B)),
-                                Text(' ${c.avgRating.toStringAsFixed(1)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                              ],
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
-              );
-            },
-          ),
-          const SizedBox(height: 20),
-        ],
+            ),
+            TextButton(
+              onPressed: () => context.go('/seeker/search'),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('See All', style: TextStyle(fontWeight: FontWeight.w700, color: NaukriColors.primaryBlue)),
+                  SizedBox(width: 4),
+                  Icon(LucideIcons.arrowRight, size: 15, color: NaukriColors.primaryBlue),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
 
-        // Feed Tabs (Naukri style)
+        // Clean Horizontal Feed Filter Tabs
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
               _FeedTabChip('Recommended (${allJobs.length})', _feedTab == 'recommended', () => setState(() => _feedTab = 'recommended')),
+              _FeedTabChip('Saved (${savedJobs.length})', _feedTab == 'saved', () => setState(() => _feedTab = 'saved')),
               _FeedTabChip('Following', _feedTab == 'following', () => setState(() => _feedTab = 'following')),
               _FeedTabChip('Hot Vacancies', _feedTab == 'hot', () => setState(() => _feedTab = 'hot')),
               _FeedTabChip('Early Applicant', _feedTab == 'early', () => setState(() => _feedTab = 'early')),
               _FeedTabChip('Remote & Hybrid', _feedTab == 'remote', () => setState(() => _feedTab = 'remote')),
               _FeedTabChip('Walk-In & Campus', _feedTab == 'campus', () => setState(() => _feedTab = 'campus')),
-              _FeedTabChip('Saved', _feedTab == 'saved', () => setState(() => _feedTab = 'saved')),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
 
         if (_feedTab == 'following' && followAsync.isLoading && followedOrgs.isEmpty && followedRecruiters.isEmpty)
           const NaukriJobListSkeleton(count: 2)
@@ -535,9 +806,22 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
                 onTap: () => context.push('/seeker/jobs/${j.id}', extra: j),
                 onSaveToggle: () async {
                   try {
-                    await ref.read(seekerRepositoryProvider).toggleSaveJob(j.id, j.isSaved);
+                    final next = await ref.read(seekerRepositoryProvider).toggleSaveJob(j.id, j.isSaved);
                     ref.invalidate(seekerDashboardJobsProvider);
                     ref.invalidate(seekerSavedJobsProvider);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(next ? 'Saved "${j.title}" to Saved Jobs.' : 'Removed "${j.title}" from Saved Jobs.'),
+                          action: next
+                              ? SnackBarAction(
+                                  label: 'View Saved',
+                                  onPressed: () => context.go('/seeker/applications?tab=1'),
+                                )
+                              : null,
+                        ),
+                      );
+                    }
                   } catch (e) {
                     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
                   }
@@ -547,58 +831,67 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
             },
           ),
 
-        // Naukri 360 · Career Pulse (Clean 1-Col Mobile / 2-Col Tablet & Desktop Cards)
-        if (minis.isNotEmpty) ...[
-          const SizedBox(height: 26),
+        // Top Companies Hiring Now
+        if (companies.isNotEmpty) ...[
+          const SizedBox(height: 24),
           Row(
             children: [
               const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Naukri 360 · Career Pulse', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                    SizedBox(height: 2),
-                    Text('Live webinars, campus contests & curated hiring briefings', style: TextStyle(fontSize: 13, color: NaukriColors.mutedText)),
-                  ],
-                ),
+                child: Text('Top Verified Employers', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800), overflow: TextOverflow.ellipsis),
               ),
-              TextButton(onPressed: () => context.go('/seeker/campus'), child: const Text('Campus Hub')),
+              TextButton(onPressed: () => context.go('/seeker/companies'), child: const Text('See All →')),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           LayoutBuilder(
             builder: (context, constraints) {
               final twoCol = constraints.maxWidth >= 520;
-              final cardW = twoCol ? (constraints.maxWidth - 12) / 2 : constraints.maxWidth;
+              final tileW = twoCol ? (constraints.maxWidth - 12) / 2 : constraints.maxWidth;
               return Wrap(
                 spacing: 12,
                 runSpacing: 12,
-                children: minis.map((m) {
+                children: companies.take(4).map((c) {
                   return SizedBox(
-                    width: cardW,
+                    width: tileW,
                     child: NaukriHoverSurface(
-                      onTap: () {
-                        if (m.actionRoute != null) context.go(m.actionRoute!);
-                      },
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      onTap: () => context.go('/seeker/companies?orgId=${c.id}'),
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
                         children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                                decoration: BoxDecoration(color: NaukriColors.primaryBlueTint, borderRadius: BorderRadius.circular(999)),
-                                child: Text(m.tag, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: NaukriColors.primaryBlue)),
-                              ),
-                              const Spacer(),
-                              const Icon(LucideIcons.arrowUpRight, size: 16, color: NaukriColors.mutedText),
-                            ],
+                          CircleAvatar(
+                            radius: 20,
+                            backgroundColor: NaukriColors.primaryBlueTint,
+                            child: Text(
+                              c.name.isNotEmpty ? c.name[0].toUpperCase() : 'C',
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue),
+                            ),
                           ),
-                          const SizedBox(height: 10),
-                          Text(m.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: NaukriColors.navyInk)),
-                          const SizedBox(height: 6),
-                          Text(m.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, color: NaukriColors.slateText)),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                                    ),
+                                    if (c.isVerified) ...[
+                                      const SizedBox(width: 5),
+                                      const Icon(LucideIcons.circleCheck, size: 14, color: NaukriColors.emerald),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${c.industryName} · ${c.hqCity}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12, color: NaukriColors.mutedText),
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -617,7 +910,6 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
 
     return Column(
       children: [
-        // NVites Box
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -655,10 +947,7 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
           ),
         ),
         const SizedBox(height: 14),
-
-        // FastForward Booster Card
         Card(
-          color: NaukriColors.primaryBlueTint.withValues(alpha: 0.55),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -666,10 +955,10 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
               children: [
                 const Row(
                   children: [
-                    Icon(LucideIcons.zap, size: 18, color: NaukriColors.coralAccent),
+                    Icon(LucideIcons.zap, size: 18, color: NaukriColors.primaryBlue),
                     SizedBox(width: 8),
                     Expanded(
-                      child: Text('FastForward Resume Spotlight', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                      child: Text('FastForward Spotlight', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
                     ),
                   ],
                 ),
@@ -679,34 +968,28 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
                   style: TextStyle(fontSize: 12, color: NaukriColors.slateText),
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () async {
-                          if (!auth.isSignedIn) {
-                            context.go('/auth');
-                            return;
-                          }
-                          final cur = bundle?.profile.isSpotlightActive == true;
-                          await ref.read(seekerRepositoryProvider).updateCandidateProfile({
-                            'is_spotlight_active': !cur,
-                          });
-                          ref.invalidate(seekerProfileBundleProvider);
-                        },
-                        style: FilledButton.styleFrom(backgroundColor: NaukriColors.coralAccent),
-                        child: Text(bundle?.profile.isSpotlightActive == true ? 'Spotlight Active ★' : 'Activate Spotlight'),
-                      ),
-                    ),
-                  ],
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () async {
+                      if (!auth.isSignedIn) {
+                        context.go('/auth');
+                        return;
+                      }
+                      final cur = bundle?.profile.isSpotlightActive == true;
+                      await ref.read(seekerRepositoryProvider).updateCandidateProfile({
+                        'is_spotlight_active': !cur,
+                      });
+                      ref.invalidate(seekerProfileBundleProvider);
+                    },
+                    child: Text(bundle?.profile.isSpotlightActive == true ? 'Spotlight Active ★' : 'Activate Spotlight'),
+                  ),
                 ),
               ],
             ),
           ),
         ),
         const SizedBox(height: 14),
-
-        // Next-Gen Career Suite Card
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -719,32 +1002,12 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
                 _RailLink(LucideIcons.rss, 'Following Feed & Recruiters', () => context.go('/seeker/inbox')),
                 _RailLink(LucideIcons.calculator, 'Offer Vault & Tax Calculator', () => context.go('/seeker/offer-vault')),
                 _RailLink(LucideIcons.graduationCap, 'Pathfinder & Campus Hub', () => context.go('/seeker/campus')),
-                _RailLink(LucideIcons.building2, 'AmbitionBox Reviews & Salaries', () => context.go('/seeker/companies')),
+                _RailLink(LucideIcons.building2, 'Company Reviews & Salaries', () => context.go('/seeker/companies')),
               ],
             ),
           ),
         ),
       ],
-    );
-  }
-}
-
-class _QuickDiscoverChip extends StatelessWidget {
-  const _QuickDiscoverChip(this.icon, this.label, this.onTap);
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ActionChip(
-        avatar: Icon(icon, size: 15, color: NaukriColors.primaryBlue),
-        label: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-        backgroundColor: Colors.white,
-        onPressed: onTap,
-      ),
     );
   }
 }
@@ -767,7 +1030,7 @@ class _FeedTabChip extends StatelessWidget {
           curve: NaukriMotion.curve,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: selected ? NaukriColors.primaryBlueTint : const Color(0xFFF8FAFC),
+            color: selected ? NaukriColors.primaryBlueTint : NaukriColors.card,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
               color: selected ? NaukriColors.primaryBlue.withValues(alpha: 0.65) : NaukriColors.hairline,
@@ -792,6 +1055,26 @@ class _FeedTabChip extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _QuickDiscoverChip extends StatelessWidget {
+  const _QuickDiscoverChip(this.icon, this.label, this.onTap);
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ActionChip(
+        avatar: Icon(icon, size: 15, color: NaukriColors.primaryBlue),
+        label: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        backgroundColor: Colors.white,
+        onPressed: onTap,
       ),
     );
   }

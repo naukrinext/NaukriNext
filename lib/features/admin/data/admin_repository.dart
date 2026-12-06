@@ -419,4 +419,153 @@ class AdminRepository {
     final rows = await _client.from('admin_audit_logs').select().order('created_at', ascending: false).limit(100);
     return List<Map<String, dynamic>>.from(rows as List);
   }
+
+  Future<Map<String, dynamic>> fetchSystemSetting(String key) async {
+    final row = await _client.from('system_settings').select('value').eq('key', key).maybeSingle();
+    final val = row?['value'];
+    if (val is Map) return Map<String, dynamic>.from(val);
+    return const {};
+  }
+
+  Future<void> saveSystemSetting(
+    String key,
+    Map<String, dynamic> value, {
+    String? description,
+  }) async {
+    await _client.from('system_settings').upsert({
+      'key': key,
+      'value': value,
+      'description': ?description,
+      'updated_by': _client.auth.currentUser?.id,
+    });
+  }
+
+  Future<void> logAdminAudit({
+    required String action,
+    required String entityType,
+    required String entityId,
+    required String reason,
+    Map<String, dynamic>? diffAfter,
+  }) async {
+    try {
+      await _client.from('admin_audit_logs').insert({
+        'actor_id': _client.auth.currentUser?.id,
+        'action': action,
+        'entity_type': entityType,
+        'entity_id': entityId,
+        'reason': reason,
+        'diff_after': ?diffAfter,
+      });
+    } catch (_) {}
+  }
+
+  Future<Map<String, dynamic>> fetchLiveOperationalPulse() async {
+    final sw = Stopwatch()..start();
+    final [
+      cpRows,
+      resumeRows,
+      interviewRows,
+      activeJobsRows,
+    ] = await Future.wait<List<dynamic>>([
+      _client
+          .from('candidate_profiles')
+          .select('user_id, completeness_score, current_city_name, total_experience_months')
+          .limit(300),
+      _client.from('candidate_resumes').select('id, parsed_text').limit(300),
+      _client.from('interviews').select('id, status').limit(300),
+      _client.from('jobs').select('id, city_names, industry_name, applicants_count, status').eq('status', 'active').limit(300),
+    ]);
+    sw.stop();
+
+    final cands = cpRows.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final resumes = resumeRows.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final ivs = interviewRows.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    final jobs = activeJobsRows.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+
+    final profile80Count = cands.where((c) => ((c['completeness_score'] as num?) ?? 0) >= 80).length;
+    final pendingParseCount = resumes.where((r) => (r['parsed_text']?.toString().trim().length ?? 0) < 30).length;
+
+    final cityStats = <String, ({int jobs, int candidates})>{};
+    for (final c in cands) {
+      final city = (c['current_city_name']?.toString().trim().isNotEmpty == true)
+          ? c['current_city_name'].toString().trim()
+          : 'Remote / Other';
+      final cur = cityStats[city] ?? (jobs: 0, candidates: 0);
+      cityStats[city] = (jobs: cur.jobs, candidates: cur.candidates + 1);
+    }
+    for (final j in jobs) {
+      final list = List<String>.from(j['city_names'] ?? const []);
+      for (final rawC in list.isEmpty ? ['Remote'] : list) {
+        final cur = cityStats[rawC] ?? (jobs: 0, candidates: 0);
+        cityStats[rawC] = (jobs: cur.jobs + 1, candidates: cur.candidates);
+      }
+    }
+
+    return {
+      'latency_ms': sw.elapsedMilliseconds,
+      'candidates_80_plus': profile80Count,
+      'total_candidates_sampled': cands.length,
+      'resumes_total': resumes.length,
+      'resumes_pending_parse': pendingParseCount,
+      'interviews_total': ivs.length,
+      'active_jobs_sampled': jobs.length,
+      'liquidity_ratio': jobs.isEmpty ? 0.0 : (cands.length / jobs.length),
+      'city_breakdown': cityStats.entries
+          .map((e) => {
+                'city': e.key,
+                'jobs': e.value.jobs,
+                'candidates': e.value.candidates,
+              })
+          .toList()
+        ..sort((a, b) => (((b['jobs'] as int) + (b['candidates'] as int))).compareTo((a['jobs'] as int) + (a['candidates'] as int))),
+    };
+  }
+
+  Future<List<Map<String, dynamic>>> fetchCandidatesDeep() async {
+    final rows = await _client
+        .from('candidate_profiles')
+        .select('*, profiles!candidate_profiles_user_id_fkey(id, full_name, email, phone, account_status, created_at)')
+        .order('updated_at', ascending: false)
+        .limit(120);
+    return List<Map<String, dynamic>>.from(rows as List);
+  }
+
+  Future<List<Map<String, dynamic>>> fetchWalkinDrivesAdmin() async {
+    final rows = await _client
+        .from('qr_walkin_drives')
+        .select('*, organizations(name), jobs(title)')
+        .order('id', ascending: false)
+        .limit(60);
+    return List<Map<String, dynamic>>.from(rows as List);
+  }
+
+  Future<void> toggleWalkinDriveActive(int driveId, bool isActive) async {
+    await _client.from('qr_walkin_drives').update({'is_active': isActive}).eq('id', driveId);
+  }
+
+  Future<void> updateJobAdminOverride(
+    int jobId,
+    Map<String, dynamic> patch, {
+    String reason = 'Admin job lifecycle override',
+  }) async {
+    await _client.from('jobs').update(patch).eq('id', jobId);
+    await logAdminAudit(
+      action: 'admin_job_override',
+      entityType: 'job',
+      entityId: '$jobId',
+      reason: reason,
+      diffAfter: patch,
+    );
+  }
+
+  Future<void> updateOrgEntityType(int orgId, String companyType, {String reason = 'Updated entity classification'}) async {
+    await _client.from('organizations').update({'company_type': companyType}).eq('id', orgId);
+    await logAdminAudit(
+      action: 'update_org_type',
+      entityType: 'organization',
+      entityId: '$orgId',
+      reason: reason,
+      diffAfter: {'company_type': companyType},
+    );
+  }
 }

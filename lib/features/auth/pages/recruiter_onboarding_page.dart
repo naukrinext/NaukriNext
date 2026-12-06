@@ -7,6 +7,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
+import '../../../core/security/security_validators.dart';
+import '../../../shared/services/file_compression_service.dart';
+import '../../../shared/services/resume_smart_parser.dart';
 import '../../../shared/widgets/naukri_pickers.dart';
 import '../../../shared/widgets/naukri_widgets.dart';
 
@@ -33,6 +36,8 @@ class _RecruiterOnboardingPageState extends ConsumerState<RecruiterOnboardingPag
   String _industry = 'Software Product & SaaS';
   String _headcount = '51-200';
   String? _kycFileName;
+  String? _kycCompressionLabel;
+  String? _kycContentType;
   Uint8List? _kycBytes;
   bool _submitting = false;
 
@@ -56,10 +61,36 @@ class _RecruiterOnboardingPageState extends ConsumerState<RecruiterOnboardingPag
     );
     if (file != null) {
       final bytes = await file.readAsBytes();
+      final check = SecurityValidators.validateUploadFile(
+        fileName: file.name,
+        bytes: bytes,
+        kind: UploadKind.kycDocument,
+      );
+      if (!check.isValid) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(check.error!), backgroundColor: NaukriColors.rose),
+          );
+        }
+        return;
+      }
+      var kycText = '';
+      if (file.name.toLowerCase().endsWith('.pdf')) {
+        final ext = await ResumeSmartParser.extractFromBytes(bytes, fileName: file.name);
+        kycText = ext.text;
+      }
+      final compressed = await FileCompressionService.compressForUpload(
+        bytes: bytes,
+        fileName: file.name,
+        kind: UploadKind.kycDocument,
+        extractedText: kycText,
+      );
       if (mounted) {
         setState(() {
-          _kycBytes = bytes;
-          _kycFileName = file.name;
+          _kycBytes = compressed.bytes;
+          _kycFileName = compressed.fileName;
+          _kycContentType = compressed.contentType;
+          _kycCompressionLabel = '${compressed.fileName} (${compressed.summaryLabel})';
         });
       }
     }
@@ -71,6 +102,18 @@ class _RecruiterOnboardingPageState extends ConsumerState<RecruiterOnboardingPag
     final client = ref.read(supabaseClientProvider);
 
     try {
+      final rawDomain = _domainCtrl.text.trim().toLowerCase();
+      final domainRulesRow = await client.from('system_settings').select('value').eq('key', 'domain_rules').maybeSingle();
+      final blockFreeDomains = (domainRulesRow?['value'] as Map?)?['block_free_domains'] != false;
+      if (blockFreeDomains && SecurityValidators.isFreePersonalDomain(rawDomain)) {
+        throw Exception('Free consumer email domains (@gmail.com, @yahoo.com) are blocked for corporate accounts.');
+      }
+
+      final webRaw = _websiteCtrl.text.trim();
+      if (webRaw.isNotEmpty && SecurityValidators.parseSafeExternalUri(webRaw) == null) {
+        throw Exception('Company website URL must start with https:// or http://.');
+      }
+
       final orgId = await client.rpc('onboard_recruiter_organization', params: {
         'p_name': _companyCtrl.text.trim(),
         'p_legal_name': _legalCtrl.text.trim().isEmpty ? _companyCtrl.text.trim() : _legalCtrl.text.trim(),
@@ -86,11 +129,11 @@ class _RecruiterOnboardingPageState extends ConsumerState<RecruiterOnboardingPag
       });
 
       if (_kycBytes != null && _kycFileName != null && orgId != null) {
-        final path = '$orgId/${DateTime.now().millisecondsSinceEpoch}_$_kycFileName';
+        final path = SecurityValidators.safeStorageObjectKey('$orgId', _kycFileName!);
         await client.storage.from('kyc-documents').uploadBinary(
               path,
               _kycBytes!,
-              fileOptions: const FileOptions(upsert: true),
+              fileOptions: FileOptions(upsert: true, contentType: _kycContentType),
             );
         await client.from('org_kyc_documents').insert({
           'organization_id': orgId,
@@ -275,7 +318,7 @@ class _RecruiterOnboardingPageState extends ConsumerState<RecruiterOnboardingPag
                             OutlinedButton.icon(
                               onPressed: _pickKycDoc,
                               icon: const Icon(LucideIcons.upload, size: 16),
-                              label: Text(_kycFileName ?? 'Upload GST / Incorporation Certificate (PDF/JPG)'),
+                              label: Text(_kycCompressionLabel ?? _kycFileName ?? 'Upload GST / Incorporation Certificate (PDF/JPG)'),
                             ),
                           ],
                         ),

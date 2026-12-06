@@ -11,8 +11,10 @@ import '../features/auth/pages/seeker_onboarding_wizard.dart';
 import '../features/recruiter/pages/post_job_page.dart';
 import '../features/recruiter/pages/recruiter_ats_page.dart';
 import '../features/recruiter/pages/recruiter_dashboard_page.dart';
+import '../features/recruiter/pages/recruiter_inbox_offers_page.dart';
 import '../features/recruiter/pages/recruiter_ops_pages.dart';
 import '../features/recruiter/pages/resdex_search_page.dart';
+import '../features/recruiter/widgets/recruiter_dashboard_shell.dart';
 import '../features/seeker/pages/job_detail_page.dart';
 import '../features/seeker/pages/job_search_page.dart';
 import '../features/seeker/pages/seeker_applications_and_inbox_pages.dart';
@@ -41,13 +43,22 @@ String? resolvePortalRedirect({
     if (loc.startsWith('/recruiter') ||
         loc.startsWith('/admin') ||
         loc.startsWith('/auth/seeker-onboarding') ||
-        loc.startsWith('/auth/recruiter-onboarding')) {
+        loc.startsWith('/auth/recruiter-onboarding') ||
+        loc == '/seeker/profile' ||
+        loc == '/seeker/privacy' ||
+        loc == '/seeker/applications' ||
+        loc == '/seeker/inbox') {
       return '/auth';
     }
     return null;
   }
 
   final prof = auth.profile!;
+  if (prof.accountStatus != 'active') {
+    if (loc != '/auth') return '/auth?blocked=suspended';
+    return null;
+  }
+
   final isAdmin = prof.isAdmin || prof.activeRole == 'admin';
   final isRecruiter = !isAdmin && (prof.activeRole == 'recruiter' || prof.isRecruiter);
 
@@ -68,10 +79,10 @@ String? resolvePortalRedirect({
 
   // Seeker / User role
   if (loc == '/' || loc == '/auth') {
-    return '/seeker/profile';
+    return '/seeker';
   }
   if (loc.startsWith('/recruiter') || loc.startsWith('/admin') || loc == '/auth/recruiter-onboarding') {
-    return '/seeker/profile';
+    return '/seeker';
   }
 
   return null;
@@ -106,9 +117,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/auth',
-        builder: (context, state) => AuthPortalPage(
-          initialMode: state.uri.queryParameters['mode'] ?? 'login',
-        ),
+        builder: (context, state) {
+          final mode = state.uri.queryParameters['mode'] == 'register' ? 'register' : 'login';
+          return AuthPortalPage(
+            initialMode: mode,
+            blockedNotice: state.uri.queryParameters['blocked'],
+          );
+        },
       ),
       GoRoute(
         path: '/auth/seeker-onboarding',
@@ -164,13 +179,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: '/seeker/applications', builder: (_, _) => const SeekerApplicationsPage()),
+            GoRoute(
+              path: '/seeker/applications',
+              builder: (_, state) => SeekerApplicationsPage(
+                initialTabIndex: int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0,
+              ),
+            ),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(path: '/seeker/inbox', builder: (_, _) => const SeekerInboxPage()),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(path: '/seeker/profile', builder: (_, _) => const SeekerProfilePage()),
+            GoRoute(
+              path: '/seeker/privacy',
+              builder: (_, _) => const SeekerProfilePage(initialFocusSection: 'privacy'),
+            ),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(
@@ -192,13 +216,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
 
-      // 2. RECRUITER, RESDEX & RMS ATS PORTAL SHELL (Persistent tabs via IndexedStack)
+      // 2. DEDICATED PURE-WHITE RECRUITER RMS STUDIO SHELL (Persistent tabs via IndexedStack)
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return AdaptivePortalShell(
-            portalName: 'RECRUITER · RESDEX · ATS',
+          return RecruiterDashboardShell(
             currentRoute: state.uri.toString(),
-            destinations: _recruiterDestinations,
             child: navigationShell,
           );
         },
@@ -211,6 +233,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               path: '/recruiter/post-job',
               builder: (_, state) => PostJobPage(
                 editJobId: int.tryParse(state.uri.queryParameters['jobId'] ?? ''),
+                cloneJobId: int.tryParse(state.uri.queryParameters['cloneId'] ?? ''),
                 initialJob: state.extra is JobPosting ? state.extra as JobPosting : null,
               ),
             ),
@@ -223,6 +246,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               path: '/recruiter/ats',
               builder: (_, state) => RecruiterAtsPage(
                 initialJobId: int.tryParse(state.uri.queryParameters['jobId'] ?? ''),
+              ),
+            ),
+            GoRoute(path: '/recruiter/interviews', redirect: (_, _) => '/recruiter/ats'),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(
+              path: '/recruiter/inbox',
+              builder: (_, state) => RecruiterInboxOffersPage(
+                initialTabIndex: int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0,
               ),
             ),
           ]),
@@ -259,16 +291,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             GoRoute(path: '/admin/users', builder: (_, _) => const AdminUsersGovernancePage()),
           ]),
           StatefulShellBranch(routes: [
+            GoRoute(path: '/admin/taxonomy', builder: (_, _) => const AdminTaxonomyCmsPage()),
+          ]),
+          StatefulShellBranch(routes: [
             GoRoute(path: '/admin/billing', builder: (_, _) => const AdminBillingLedgerPage()),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/taxonomy', builder: (_, _) => const AdminTaxonomyCmsPage()),
+            GoRoute(path: '/admin/moderation', builder: (_, _) => const AdminModerationInboxPage()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/admin/comms', builder: (_, _) => const AdminCommsEnginePage()),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(path: '/admin/cms', builder: (_, _) => const AdminAssessmentsCmsPage()),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/moderation', builder: (_, _) => const AdminModerationInboxPage()),
+            GoRoute(path: '/admin/rbac', builder: (_, _) => const AdminRbacSecurityPage()),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(path: '/admin/settings', builder: (_, _) => const AdminSettingsAuditPage()),
@@ -276,6 +314,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
     ],
+    errorBuilder: (context, state) => Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: NaukriEmptyState(
+            icon: LucideIcons.compass,
+            title: 'Page Not Found',
+            subtitle: 'That link moved or is unavailable (${state.uri.path}).',
+            action: FilledButton(
+              onPressed: () => context.go('/'),
+              child: const Text('Go to Home'),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 });
 
@@ -285,19 +339,11 @@ const _seekerDestinations = [
   AdaptiveNavDestination(label: 'Applies', icon: LucideIcons.fileText, route: '/seeker/applications'),
   AdaptiveNavDestination(label: 'Inbox', icon: LucideIcons.mailCheck, route: '/seeker/inbox'),
   AdaptiveNavDestination(label: 'Profile', icon: LucideIcons.user, route: '/seeker/profile'),
+  AdaptiveNavDestination(label: 'Saved', icon: LucideIcons.bookmark, route: '/seeker/applications?tab=1'),
   AdaptiveNavDestination(label: 'Companies', icon: LucideIcons.building2, route: '/seeker/companies'),
   AdaptiveNavDestination(label: 'Badges', icon: LucideIcons.sparkles, route: '/seeker/assessments'),
   AdaptiveNavDestination(label: 'Campus', icon: LucideIcons.graduationCap, route: '/seeker/campus'),
   AdaptiveNavDestination(label: 'Offers', icon: LucideIcons.calculator, route: '/seeker/offer-vault'),
-];
-
-const _recruiterDestinations = [
-  AdaptiveNavDestination(label: 'Dashboard', icon: LucideIcons.activity, route: '/recruiter'),
-  AdaptiveNavDestination(label: 'Post Job', icon: LucideIcons.plus, route: '/recruiter/post-job'),
-  AdaptiveNavDestination(label: 'Resdex', icon: LucideIcons.radar, route: '/recruiter/resdex'),
-  AdaptiveNavDestination(label: 'ATS Board', icon: LucideIcons.columns3, route: '/recruiter/ats'),
-  AdaptiveNavDestination(label: 'Pools & QR', icon: LucideIcons.qrCode, route: '/recruiter/pools'),
-  AdaptiveNavDestination(label: 'Analytics', icon: LucideIcons.barChart3, route: '/recruiter/billing'),
 ];
 
 class _SessionBootScreen extends StatelessWidget {

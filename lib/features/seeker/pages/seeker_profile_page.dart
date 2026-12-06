@@ -4,13 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
+import '../../../core/security/security_validators.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/models/user_models.dart';
 import '../../../shared/services/resume_pdf_service.dart';
+import '../../../shared/services/resume_smart_parser.dart';
 import '../../../shared/widgets/naukri_motion.dart';
 import '../../../shared/widgets/naukri_pickers.dart';
 import '../../../shared/widgets/naukri_skeletons.dart';
@@ -19,7 +20,9 @@ import '../data/seeker_repository.dart';
 import '../providers/seeker_providers.dart';
 
 class SeekerProfilePage extends ConsumerStatefulWidget {
-  const SeekerProfilePage({super.key});
+  const SeekerProfilePage({super.key, this.initialFocusSection});
+
+  final String? initialFocusSection;
 
   @override
   ConsumerState<SeekerProfilePage> createState() => _SeekerProfilePageState();
@@ -27,6 +30,7 @@ class SeekerProfilePage extends ConsumerStatefulWidget {
 
 class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
   final _scrollCtrl = ScrollController();
+  bool _didInitialScroll = false;
 
   final Map<String, GlobalKey> _sectionKeys = {
     'header': GlobalKey(),
@@ -44,6 +48,18 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
     'personal': GlobalKey(),
     'privacy': GlobalKey(),
   };
+
+  @override
+  void didUpdateWidget(covariant SeekerProfilePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialFocusSection != null &&
+        widget.initialFocusSection != oldWidget.initialFocusSection) {
+      _didInitialScroll = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scrollToSection(widget.initialFocusSection!);
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -80,6 +96,25 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
     }
   }
 
+  Future<void> _confirmAndDelete({
+    required String title,
+    required String message,
+    required Future<void> Function() task,
+    required String successMsg,
+    String confirmLabel = 'Delete',
+  }) async {
+    final ok = await showNaukriConfirmDialog(
+      context,
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      destructive: true,
+      icon: LucideIcons.trash2,
+    );
+    if (!ok) return;
+    await _runSafeAction(task, successMsg);
+  }
+
   Future<void> _pickAndUploadAvatar() async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
@@ -112,8 +147,15 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
       error: (e, _) => Center(child: Text('Error loading profile: $e')),
       data: (bundle) {
         if (bundle == null) return const SizedBox.shrink();
+        if (!_didInitialScroll && widget.initialFocusSection != null) {
+          _didInitialScroll = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _scrollToSection(widget.initialFocusSection!);
+          });
+        }
         final account = auth.profile!;
         final cp = bundle.profile;
+        final isMobile = tier == ScreenTier.mobile;
         final initials = account.fullName.trim().isEmpty
             ? 'U'
             : account.fullName.trim().split(' ').take(2).map((e) => e.isEmpty ? '' : e[0].toUpperCase()).join();
@@ -144,7 +186,7 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
               key: _sectionKeys['header'],
               child: Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(20),
+                  padding: EdgeInsets.all(isMobile ? 14 : 20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -160,46 +202,50 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                                   percentage: cp.completenessScore,
                                   initials: initials,
                                   avatarUrl: account.avatarUrl,
-                                  size: 82,
+                                  size: isMobile ? 66 : 82,
                                 ),
                                 const SizedBox(height: 4),
-                                const SizedBox(
-                                  width: 82,
-                                  child: Text(
+                                SizedBox(
+                                  width: isMobile ? 68 : 82,
+                                  child: const Text(
                                     'Change Photo',
                                     textAlign: TextAlign.center,
-                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: NaukriColors.primaryBlue),
+                                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: NaukriColors.primaryBlue),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 16),
+                          SizedBox(width: isMobile ? 12 : 16),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Wrap(
                                   spacing: 8,
-                                  runSpacing: 8,
+                                  runSpacing: 6,
                                   crossAxisAlignment: WrapCrossAlignment.center,
                                   alignment: WrapAlignment.spaceBetween,
                                   children: [
-                                    Text(account.fullName, style: Theme.of(context).textTheme.headlineSmall),
+                                    Text(
+                                      account.fullName,
+                                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: isMobile ? 18 : 21),
+                                    ),
                                     FittedBox(
                                       fit: BoxFit.scaleDown,
                                       child: OutlinedButton.icon(
                                         onPressed: () => _editHeaderModal(account, cp),
                                         style: OutlinedButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                           minimumSize: Size.zero,
                                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                         ),
-                                        icon: const Icon(LucideIcons.pencil, size: 14),
+                                        icon: const Icon(LucideIcons.pencil, size: 13),
                                         label: Text(
-                                          (MediaQuery.sizeOf(context).width < 390 || MediaQuery.textScalerOf(context).scale(1) > 1.35)
+                                          (isMobile || MediaQuery.textScalerOf(context).scale(1) > 1.35)
                                               ? 'Edit'
                                               : 'Edit Header',
+                                          style: const TextStyle(fontSize: 12.5),
                                         ),
                                       ),
                                     ),
@@ -208,48 +254,55 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                                 const SizedBox(height: 3),
                                 Text(
                                   cp.headline.isEmpty ? 'Add your Resume Headline...' : cp.headline,
-                                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: NaukriColors.slateText),
+                                  maxLines: isMobile ? 2 : 3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: NaukriColors.slateText),
                                 ),
                                 if (cp.currentDesignation.isNotEmpty || cp.currentCompany.isNotEmpty) ...[
                                   const SizedBox(height: 3),
                                   Text(
                                     '${cp.currentDesignation}${cp.currentCompany.isNotEmpty ? " at ${cp.currentCompany}" : ""}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: NaukriColors.primaryBlue),
                                   ),
                                 ],
-                                const SizedBox(height: 8),
-                                Wrap(
-                                  spacing: 14,
-                                  runSpacing: 6,
-                                  children: [
-                                    _MiniInfo(LucideIcons.mapPin, cp.currentCityName.isEmpty ? 'Add City' : cp.currentCityName),
-                                    _MiniInfo(
-                                      LucideIcons.briefcase,
-                                      cp.workStatus == 'fresher'
-                                          ? 'Fresher / Graduate'
-                                          : NaukriFormatters.formatExperienceMonths(cp.totalExperienceMonths),
-                                    ),
-                                    _MiniInfo(
-                                      LucideIcons.indianRupee,
-                                      '${NaukriFormatters.formatSingleCtcInr(cp.currentCtcAmount, currency: cp.ctcCurrency)} -> Exp ${NaukriFormatters.formatSingleCtcInr(cp.expectedCtcAmount, currency: cp.ctcCurrency)}',
-                                    ),
-                                    _MiniInfo(LucideIcons.clock, NaukriFormatters.formatNoticePeriod(cp.noticePeriodDays, serving: cp.isServingNotice)),
-                                    if (cp.isServingNotice && cp.lastWorkingDay != null)
-                                      _MiniInfo(LucideIcons.calendar, 'LWD: ${DateFormat('dd MMM yyyy').format(cp.lastWorkingDay!)}'),
-                                    if ((account.phone ?? '').isNotEmpty)
-                                      _MiniInfo(LucideIcons.phone, account.phone!),
-                                    _MiniInfo(LucideIcons.mail, account.email),
-                                    _MiniInfo(LucideIcons.activity, 'Search: ${cp.jobSearchStatus.replaceAll('_', ' ').toUpperCase()}'),
-                                  ],
-                                ),
                               ],
                             ),
                           ),
                         ],
                       ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 6,
+                        children: [
+                          _MiniInfo(LucideIcons.mapPin, cp.currentCityName.isEmpty ? 'Add City' : cp.currentCityName),
+                          _MiniInfo(
+                            LucideIcons.briefcase,
+                            cp.workStatus == 'fresher'
+                                ? 'Fresher / Graduate'
+                                : NaukriFormatters.formatExperienceMonths(cp.totalExperienceMonths),
+                          ),
+                          _MiniInfo(
+                            LucideIcons.indianRupee,
+                            '${NaukriFormatters.formatSingleCtcInr(cp.currentCtcAmount, currency: cp.ctcCurrency)} -> Exp ${NaukriFormatters.formatSingleCtcInr(cp.expectedCtcAmount, currency: cp.ctcCurrency)}',
+                          ),
+                          _MiniInfo(LucideIcons.clock, NaukriFormatters.formatNoticePeriod(cp.noticePeriodDays, serving: cp.isServingNotice)),
+                          if (cp.isServingNotice && cp.lastWorkingDay != null)
+                            _MiniInfo(LucideIcons.calendar, 'LWD: ${DateFormat('dd MMM yyyy').format(cp.lastWorkingDay!)}'),
+                          if ((account.phone ?? '').isNotEmpty)
+                            _MiniInfo(LucideIcons.phone, account.phone!),
+                          _MiniInfo(LucideIcons.mail, account.email),
+                          _MiniInfo(LucideIcons.activity, 'Search: ${cp.jobSearchStatus.replaceAll('_', ' ').toUpperCase()}'),
+                        ],
+                      ),
                       if (cp.summary.trim().isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Text(cp.summary, style: const TextStyle(fontSize: 13, color: NaukriColors.slateText)),
+                        const SizedBox(height: 10),
+                        _ExpandableDescription(
+                          text: cp.summary.trim(),
+                          collapsedLines: isMobile ? 2 : 3,
+                        ),
                       ],
                       if (missingBoosts.isNotEmpty) ...[
                         const SizedBox(height: 14),
@@ -350,15 +403,22 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 10,
-                      children: [
-                        _StatMiniTile('Recruiter Views', '${bundle.profileViewsCount}', LucideIcons.eye, NaukriColors.primaryBlue),
-                        _StatMiniTile('Following Network', '${bundle.followedOrgsCount + bundle.followedRecruitersCount}', LucideIcons.users, NaukriColors.emerald),
-                        _StatMiniTile('Verified Badges', '${bundle.skills.where((s) => s.isVerifiedBadge).length}', LucideIcons.award, NaukriColors.amber),
-                        _StatMiniTile('Profile Strength', '${cp.completenessScore}%', LucideIcons.shieldCheck, NaukriColors.purple),
-                      ],
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final tileW = isMobile
+                            ? (constraints.maxWidth - 10) / 2
+                            : 148.0;
+                        return Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            _StatMiniTile('Recruiter Views', '${bundle.profileViewsCount}', LucideIcons.eye, NaukriColors.primaryBlue, width: tileW),
+                            _StatMiniTile('Following Network', '${bundle.followedOrgsCount + bundle.followedRecruitersCount}', LucideIcons.users, NaukriColors.emerald, width: tileW),
+                            _StatMiniTile('Verified Badges', '${bundle.skills.where((s) => s.isVerifiedBadge).length}', LucideIcons.award, NaukriColors.amber, width: tileW),
+                            _StatMiniTile('Profile Strength', '${cp.completenessScore}%', LucideIcons.shieldCheck, NaukriColors.purple, width: tileW),
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 12),
                     if (bundle.recentViewers.isEmpty)
@@ -403,6 +463,10 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                     : Column(
                         children: bundle.resumes.map((r) {
                           final detected = List<String>.from(r.parsedJson['detected_skills'] ?? const []);
+                          final expCnt = (r.parsedJson['experiences'] as List? ?? const []).length;
+                          final projCnt = (r.parsedJson['projects'] as List? ?? const []).length;
+                          final eduCnt = (r.parsedJson['educations'] as List? ?? const []).length;
+                          final linkCnt = (r.parsedJson['links'] as List? ?? const []).length;
                           final wc = (r.parsedJson['word_count'] as num?)?.toInt() ?? 0;
                           return Container(
                             margin: const EdgeInsets.only(bottom: 10),
@@ -428,6 +492,11 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                                             '${r.isDefault ? "Default Resume for 1-Click Apply" : "Secondary Resume"} · $wc extracted words',
                                             style: const TextStyle(fontSize: 12, color: NaukriColors.mutedText),
                                           ),
+                                          if (expCnt > 0 || projCnt > 0 || eduCnt > 0 || linkCnt > 0 || detected.isNotEmpty)
+                                            Text(
+                                              '${detected.length} Skills · $expCnt Exp · $projCnt Projects · $eduCnt Studies · $linkCnt Links',
+                                              style: const TextStyle(fontSize: 11.5, color: NaukriColors.primaryBlue, fontWeight: FontWeight.w600),
+                                            ),
                                         ],
                                       ),
                                     ),
@@ -457,7 +526,7 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                                       onPressed: () async {
                                         try {
                                           final url = await ref.read(seekerRepositoryProvider).getResumeSignedUrl(r.storagePath);
-                                          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+                                          if (context.mounted) await SecurityValidators.launchSafeUrl(context, url);
                                         } catch (e) {
                                           _toast('Could not open file: $e', isError: true);
                                         }
@@ -468,20 +537,28 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                                     OutlinedButton.icon(
                                       onPressed: () async {
                                         try {
+                                          final tax = ref.read(taxonomyProvider).value;
                                           final res = await ref.read(seekerRepositoryProvider).reparseResume(
                                                 resumeId: r.id,
                                                 storagePath: r.storagePath,
-                                                applyToProfile: true,
+                                                applyToProfile: false,
+                                                skillCatalog: tax?.skills ?? const [],
+                                                cityCatalog: tax?.cities ?? const [],
                                               );
                                           ref.invalidate(seekerProfileBundleProvider);
-                                          final detectedList = List<String>.from(res['detected_skills'] ?? const []);
-                                          _toast('Extracted ${res['word_count'] ?? 0} words · Synced ${detectedList.length} skills');
+                                          final parsedData = res['parsed_data'];
+                                          if (parsedData is ParsedResumeData && mounted) {
+                                            await _showResumeExtractionReviewDialog(parsedData);
+                                          } else {
+                                            final detectedList = List<String>.from(res['detected_skills'] ?? const []);
+                                            _toast('Extracted ${res['word_count'] ?? 0} words · Found ${detectedList.length} skills');
+                                          }
                                         } catch (e) {
                                           _toast('Parse error: $e', isError: true);
                                         }
                                       },
                                       icon: const Icon(LucideIcons.sparkles, size: 14),
-                                      label: const Text('Extract & Sync Skills'),
+                                      label: const Text('Extract & Auto-Fill Profile'),
                                     ),
                                     if (!r.isDefault)
                                       TextButton(
@@ -493,9 +570,11 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                                       ),
                                     IconButton(
                                       tooltip: 'Delete Resume',
-                                      onPressed: () => _runSafeAction(
-                                        () => ref.read(seekerRepositoryProvider).deleteResume(r.id, storagePath: r.storagePath),
-                                        'Resume removed.',
+                                      onPressed: () => _confirmAndDelete(
+                                        title: 'Delete Resume?',
+                                        message: 'Permanently delete "${r.title}" from your profile?',
+                                        task: () => ref.read(seekerRepositoryProvider).deleteResume(r.id, storagePath: r.storagePath),
+                                        successMsg: 'Resume removed.',
                                       ),
                                       icon: const Icon(LucideIcons.trash2, size: 16, color: NaukriColors.rose),
                                     ),
@@ -535,9 +614,12 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                             avatar: s.isVerifiedBadge ? const Icon(LucideIcons.badgeCheck, size: 16, color: NaukriColors.emerald) : null,
                             label: Text('${s.skillName} · ${s.proficiency}'),
                             backgroundColor: s.isVerifiedBadge ? NaukriColors.emeraldTint : null,
-                            onDeleted: () => _runSafeAction(
-                              () => ref.read(seekerRepositoryProvider).deleteSkill(s.id),
-                              'Skill removed.',
+                            onDeleted: () => _confirmAndDelete(
+                              title: 'Remove Key Skill?',
+                              message: 'Remove "${s.skillName}" from your core skills?',
+                              confirmLabel: 'Remove',
+                              task: () => ref.read(seekerRepositoryProvider).deleteSkill(s.id),
+                              successMsg: 'Skill removed.',
                             ),
                           );
                         }).toList(),
@@ -585,7 +667,12 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                                 ),
                                 IconButton(
                                   tooltip: 'Delete',
-                                  onPressed: () => _runSafeAction(() => ref.read(seekerRepositoryProvider).deleteItSkill(it.id), 'IT skill deleted.'),
+                                  onPressed: () => _confirmAndDelete(
+                                    title: 'Delete IT Skill?',
+                                    message: 'Remove "${it.skillName}" from your IT Skills Matrix?',
+                                    task: () => ref.read(seekerRepositoryProvider).deleteItSkill(it.id),
+                                    successMsg: 'IT skill deleted.',
+                                  ),
                                   icon: const Icon(LucideIcons.trash2, size: 15, color: NaukriColors.rose),
                                 ),
                               ],
@@ -614,45 +701,20 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                         children: bundle.experiences.map((e) {
                           final range = '${DateFormat('MMM yyyy').format(e.startDate)} – '
                               '${e.isCurrent ? "Present" : (e.endDate != null ? DateFormat('MMM yyyy').format(e.endDate!) : "Completed")}';
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text('${e.designation} at ${e.companyName}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                              subtitle: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${e.employmentType.replaceAll('_', ' ').toUpperCase()} · $range'
-                                    '${e.departmentName.isNotEmpty ? " · ${e.departmentName}" : ""}'
-                                    '${e.annualCtcAmount > 0 ? " · ${NaukriFormatters.formatSingleCtcInr(e.annualCtcAmount)}" : ""}',
-                                    style: const TextStyle(fontSize: 12, color: NaukriColors.mutedText),
-                                  ),
-                                  if (e.description.isNotEmpty) ...[
-                                    const SizedBox(height: 3),
-                                    Text(e.description, style: const TextStyle(fontSize: 12.5)),
-                                  ],
-                                  if (e.skillsUsed.isNotEmpty) ...[
-                                    const SizedBox(height: 3),
-                                    Text('Skills: ${e.skillsUsed.join(", ")}', style: const TextStyle(fontSize: 11.5, color: NaukriColors.primaryBlue)),
-                                  ],
-                                ],
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    tooltip: 'Edit Role',
-                                    onPressed: () => _experienceDialog(existing: e),
-                                    icon: const Icon(LucideIcons.pencil, size: 15, color: NaukriColors.slateText),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Delete Role',
-                                    onPressed: () => _runSafeAction(() => ref.read(seekerRepositoryProvider).deleteExperience(e.id), 'Employment entry removed.'),
-                                    icon: const Icon(LucideIcons.trash2, size: 16, color: NaukriColors.rose),
-                                  ),
-                                ],
-                              ),
+                          return _ProfileEntryTile(
+                            title: '${e.designation} at ${e.companyName}',
+                            subtitle:
+                                '${e.employmentType.replaceAll('_', ' ').toUpperCase()} · $range'
+                                '${e.departmentName.isNotEmpty ? " · ${e.departmentName}" : ""}'
+                                '${e.annualCtcAmount > 0 ? " · ${NaukriFormatters.formatSingleCtcInr(e.annualCtcAmount)}" : ""}',
+                            description: e.description,
+                            footnote: e.skillsUsed.isNotEmpty ? 'Skills: ${e.skillsUsed.join(", ")}' : null,
+                            onEdit: () => _experienceDialog(existing: e),
+                            onDelete: () => _confirmAndDelete(
+                              title: 'Delete Employment Entry?',
+                              message: 'Delete your role "${e.designation}" at ${e.companyName}?',
+                              task: () => ref.read(seekerRepositoryProvider).deleteExperience(e.id),
+                              successMsg: 'Employment entry removed.',
                             ),
                           );
                         }).toList(),
@@ -678,13 +740,15 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                         children: bundle.careerBreaks.map((b) {
                           final range = '${DateFormat('MMM yyyy').format(b.startDate)} – '
                               '${b.isOngoing ? "Present" : (b.endDate != null ? DateFormat('MMM yyyy').format(b.endDate!) : "Completed")}';
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(b.reason.replaceAll('_', ' ').toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                            subtitle: Text('$range${b.description.isNotEmpty ? " · ${b.description}" : ""}'),
-                            trailing: IconButton(
-                              onPressed: () => _runSafeAction(() => ref.read(seekerRepositoryProvider).deleteCareerBreak(b.id), 'Career break removed.'),
-                              icon: const Icon(LucideIcons.trash2, size: 16, color: NaukriColors.rose),
+                          return _ProfileEntryTile(
+                            title: b.reason.replaceAll('_', ' ').toUpperCase(),
+                            subtitle: range,
+                            description: b.description,
+                            onDelete: () => _confirmAndDelete(
+                              title: 'Delete Career Break?',
+                              message: 'Remove this career break entry from your timeline?',
+                              task: () => ref.read(seekerRepositoryProvider).deleteCareerBreak(b.id),
+                              successMsg: 'Career break removed.',
                             ),
                           );
                         }).toList(),
@@ -711,30 +775,20 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                           final years = ed.startYear != null && ed.passingYear != null
                               ? '${ed.startYear}–${ed.passingYear}'
                               : '${ed.passingYear ?? ""}';
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text('${ed.level.replaceAll('_', ' ').toUpperCase()} · ${ed.degreeName}${ed.specialization.isNotEmpty ? " (${ed.specialization})" : ""}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-                            subtitle: Text(
-                              '${ed.instituteName}${ed.isTier1Institute ? " (Tier-1)" : ""}'
-                              '${ed.boardName.isNotEmpty ? " · ${ed.boardName}" : ""}'
-                              ' · ${ed.courseType.replaceAll('_', ' ')}'
-                              '${years.isNotEmpty ? " · $years" : ""}'
-                              '${ed.gradeValue.isNotEmpty ? " · ${ed.gradeValue}" : ""}',
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Edit Education',
-                                  onPressed: () => _educationDialog(existing: ed),
-                                  icon: const Icon(LucideIcons.pencil, size: 15, color: NaukriColors.slateText),
-                                ),
-                                IconButton(
-                                  tooltip: 'Delete Education',
-                                  onPressed: () => _runSafeAction(() => ref.read(seekerRepositoryProvider).deleteEducation(ed.id), 'Education removed.'),
-                                  icon: const Icon(LucideIcons.trash2, size: 16, color: NaukriColors.rose),
-                                ),
-                              ],
+                          return _ProfileEntryTile(
+                            title: '${ed.level.replaceAll('_', ' ').toUpperCase()} · ${ed.degreeName}${ed.specialization.isNotEmpty ? " (${ed.specialization})" : ""}',
+                            subtitle:
+                                '${ed.instituteName}${ed.isTier1Institute ? " (Tier-1)" : ""}'
+                                '${ed.boardName.isNotEmpty ? " · ${ed.boardName}" : ""}'
+                                ' · ${ed.courseType.replaceAll('_', ' ')}'
+                                '${years.isNotEmpty ? " · $years" : ""}'
+                                '${ed.gradeValue.isNotEmpty ? " · ${ed.gradeValue}" : ""}',
+                            onEdit: () => _educationDialog(existing: ed),
+                            onDelete: () => _confirmAndDelete(
+                              title: 'Delete Education Entry?',
+                              message: 'Remove "${ed.degreeName}" from your education details?',
+                              task: () => ref.read(seekerRepositoryProvider).deleteEducation(ed.id),
+                              successMsg: 'Education removed.',
                             ),
                           );
                         }).toList(),
@@ -758,43 +812,21 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                     ? const Text('Showcase production apps, GitHub repos, or capstone projects.')
                     : Column(
                         children: bundle.projects.map((p) {
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text('${p.title}${p.status == 'in_progress' ? ' (Ongoing)' : ''}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${p.roleName}${p.clientName.isNotEmpty ? " · ${p.clientName}" : ""}'
-                                  '${p.teamSize.isNotEmpty ? " · Team: ${p.teamSize}" : ""}'
-                                  '${p.startDate != null ? " · ${DateFormat('MMM yyyy').format(p.startDate!)}" : ""}',
-                                ),
-                                if (p.description.isNotEmpty) Text(p.description, style: const TextStyle(fontSize: 12.5)),
-                                if (p.techStack.isNotEmpty) Text('Stack: ${p.techStack.join(", ")}', style: const TextStyle(fontSize: 11.5, color: NaukriColors.primaryBlue)),
-                                if (p.projectUrl != null && p.projectUrl!.isNotEmpty)
-                                  InkWell(
-                                    onTap: () {
-                                      final u = Uri.tryParse(p.projectUrl!);
-                                      if (u != null) launchUrl(u, mode: LaunchMode.externalApplication);
-                                    },
-                                    child: Text(p.projectUrl!, style: const TextStyle(fontSize: 12, color: NaukriColors.primaryBlue, decoration: TextDecoration.underline)),
-                                  ),
-                              ],
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Edit Project',
-                                  onPressed: () => _projectDialog(existing: p),
-                                  icon: const Icon(LucideIcons.pencil, size: 15, color: NaukriColors.slateText),
-                                ),
-                                IconButton(
-                                  tooltip: 'Delete Project',
-                                  onPressed: () => _runSafeAction(() => ref.read(seekerRepositoryProvider).deleteProject(p.id), 'Project removed.'),
-                                  icon: const Icon(LucideIcons.trash2, size: 16, color: NaukriColors.rose),
-                                ),
-                              ],
+                          return _ProfileEntryTile(
+                            title: '${p.title}${p.status == 'in_progress' ? ' (Ongoing)' : ''}',
+                            subtitle:
+                                '${p.roleName}${p.clientName.isNotEmpty ? " · ${p.clientName}" : ""}'
+                                '${p.teamSize.isNotEmpty ? " · Team: ${p.teamSize}" : ""}'
+                                '${p.startDate != null ? " · ${DateFormat('MMM yyyy').format(p.startDate!)}" : ""}',
+                            description: p.description,
+                            footnote: p.techStack.isNotEmpty ? 'Stack: ${p.techStack.join(", ")}' : null,
+                            linkUrl: p.projectUrl,
+                            onEdit: () => _projectDialog(existing: p),
+                            onDelete: () => _confirmAndDelete(
+                              title: 'Delete Project?',
+                              message: 'Remove project "${p.title}" from your portfolio?',
+                              task: () => ref.read(seekerRepositoryProvider).deleteProject(p.id),
+                              successMsg: 'Project removed.',
                             ),
                           );
                         }).toList(),
@@ -818,42 +850,20 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                     ? const Text('Add certifications, GitHub/LinkedIn links, patents, or hackathon awards (+8%).')
                     : Column(
                         children: bundle.certifications.map((c) {
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Chip(label: Text(c.kind.replaceAll('_', ' ').toUpperCase(), style: const TextStyle(fontSize: 10)), visualDensity: VisualDensity.compact),
-                            title: Text(c.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (c.issuer.isNotEmpty || (c.credentialId ?? '').isNotEmpty || c.issuedAt != null)
-                                  Text(
-                                    '${c.issuer}${c.credentialId != null ? " · ID: ${c.credentialId}" : ""}'
-                                    '${c.issuedAt != null ? " · Issued ${DateFormat('MMM yyyy').format(c.issuedAt!)}" : ""}',
-                                  ),
-                                if (c.url != null && c.url!.isNotEmpty)
-                                  InkWell(
-                                    onTap: () {
-                                      final u = Uri.tryParse(c.url!);
-                                      if (u != null) launchUrl(u, mode: LaunchMode.externalApplication);
-                                    },
-                                    child: Text(c.url!, style: const TextStyle(fontSize: 12, color: NaukriColors.primaryBlue, decoration: TextDecoration.underline)),
-                                  ),
-                              ],
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Edit Accomplishment',
-                                  onPressed: () => _certificationDialog(existing: c),
-                                  icon: const Icon(LucideIcons.pencil, size: 15, color: NaukriColors.slateText),
-                                ),
-                                IconButton(
-                                  tooltip: 'Delete',
-                                  onPressed: () => _runSafeAction(() => ref.read(seekerRepositoryProvider).deleteCertification(c.id), 'Accomplishment removed.'),
-                                  icon: const Icon(LucideIcons.trash2, size: 16, color: NaukriColors.rose),
-                                ),
-                              ],
+                          return _ProfileEntryTile(
+                            badgeLabel: c.kind.replaceAll('_', ' ').toUpperCase(),
+                            title: c.title,
+                            subtitle: (c.issuer.isNotEmpty || (c.credentialId ?? '').isNotEmpty || c.issuedAt != null)
+                                ? '${c.issuer}${c.credentialId != null ? " · ID: ${c.credentialId}" : ""}'
+                                  '${c.issuedAt != null ? " · Issued ${DateFormat('MMM yyyy').format(c.issuedAt!)}" : ""}'
+                                : '',
+                            linkUrl: c.url,
+                            onEdit: () => _certificationDialog(existing: c),
+                            onDelete: () => _confirmAndDelete(
+                              title: 'Delete Accomplishment?',
+                              message: 'Remove "${c.title}" from certifications & accomplishments?',
+                              task: () => ref.read(seekerRepositoryProvider).deleteCertification(c.id),
+                              successMsg: 'Accomplishment removed.',
                             ),
                           );
                         }).toList(),
@@ -967,6 +977,44 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                       'Blocked companies & domains are excluded at database level from seeing your profile in Resdex searches.',
                       style: TextStyle(fontSize: 12, color: NaukriColors.mutedText),
                     ),
+                    if (bundle.recentViewers.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Recent Recruiting Teams Who Unlocked / Viewed Your Profile:',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: NaukriColors.navyInk),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: bundle.recentViewers.take(6).map((v) {
+                          final orgName = (v['organizations'] as Map?)?['name']?.toString() ?? 'Verified Employer';
+                          final viewedAt = DateTime.tryParse(v['viewed_at']?.toString() ?? '');
+                          return Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: NaukriColors.primaryBlueTint,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(LucideIcons.eye, size: 13, color: NaukriColors.primaryBlue),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    viewedAt != null ? '$orgName · ${NaukriFormatters.formatRelativeTime(viewedAt)}' : orgName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: NaukriColors.navyInk),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
@@ -975,9 +1023,12 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                         return InputChip(
                           avatar: const Icon(LucideIcons.shieldAlert, size: 14, color: NaukriColors.rose),
                           label: Text(bc['blocked_term']?.toString() ?? ''),
-                          onDeleted: () => _runSafeAction(
-                            () => ref.read(seekerRepositoryProvider).deleteBlockedCompany((bc['id'] as num).toInt()),
-                            'Unblocked company.',
+                          onDeleted: () => _confirmAndDelete(
+                            title: 'Unblock Company?',
+                            message: 'Allow "${bc['blocked_term'] ?? 'this company'}" recruiters to discover your profile again in Resdex?',
+                            confirmLabel: 'Unblock',
+                            task: () => ref.read(seekerRepositoryProvider).deleteBlockedCompany((bc['id'] as num).toInt()),
+                            successMsg: 'Unblocked company.',
                           ),
                         );
                       }).toList(),
@@ -1439,28 +1490,39 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => NaukriFormDialog(
-          title: 'Upload & Parse Resume',
-          subtitle: file.name,
-          primaryLabel: uploading ? 'Uploading...' : 'Upload & Extract Skills',
+          title: 'Upload & Auto-Extract Resume',
+          subtitle: '${file.name} — extracts Name, Summary, Experience, Projects, Education, Awards, Links & Skills',
+          primaryLabel: uploading ? 'Extracting...' : 'Upload & Extract All Sections',
           saving: uploading,
-          maxWidth: 480,
+          maxWidth: 500,
           onSave: () async {
             setS(() => uploading = true);
             try {
+              final tax = ref.read(taxonomyProvider).value;
               final parsed = await ref.read(seekerRepositoryProvider).uploadResume(
                     title: titleCtrl.text.trim(),
                     fileName: file.name,
                     bytes: bytes,
                     parsedText: textCtrl.text.trim(),
-                    applyToProfile: applyToProfile,
+                    applyToProfile: true,
+                    skillCatalog: tax?.skills ?? const [],
+                    cityCatalog: tax?.cities ?? const [],
                   );
+              await ref.read(authControllerProvider.notifier).reloadSession(force: true);
               ref.invalidate(seekerProfileBundleProvider);
               if (ctx.mounted) Navigator.pop(ctx);
-              final skills = List<String>.from(parsed['detected_skills'] ?? const []);
-              _toast(
-                'Uploaded & extracted ${parsed['word_count'] ?? 0} words'
-                '${skills.isNotEmpty ? " · Found skills: ${skills.take(6).join(", ")}" : ""}',
-              );
+              final parsedData = parsed['parsed_data'];
+              final compLabel = parsed['compression_label']?.toString() ?? '';
+              if (applyToProfile && parsedData is ParsedResumeData && mounted) {
+                await _showResumeExtractionReviewDialog(
+                  parsedData,
+                  alreadySynced: true,
+                  compressionLabel: compLabel,
+                );
+              } else {
+                final skills = List<String>.from(parsed['detected_skills'] ?? const []);
+                _toast('Uploaded ($compLabel) & saved ${parsed['word_count'] ?? 0} words · ${skills.length} skills to profile');
+              }
             } catch (e) {
               if (ctx.mounted) setS(() => uploading = false);
               _toast('Upload failed: $e', isError: true);
@@ -1482,7 +1544,8 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
               const SizedBox(height: 6),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Auto-sync extracted skills to Profile', style: TextStyle(fontSize: 13)),
+                title: const Text('Review & auto-fill ALL sections to Profile', style: TextStyle(fontSize: 13)),
+                subtitle: const Text('Name, Summary, Skills, Work Exp, Projects, Studies, Awards & Links', style: TextStyle(fontSize: 11.5)),
                 value: applyToProfile,
                 onChanged: (v) => setS(() => applyToProfile = v),
               ),
@@ -1493,6 +1556,215 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
     );
     titleCtrl.dispose();
     textCtrl.dispose();
+  }
+
+  Future<void> _showResumeExtractionReviewDialog(
+    ParsedResumeData data, {
+    bool alreadySynced = false,
+    String compressionLabel = '',
+  }) async {
+    bool syncIdentity = (data.fullName ?? '').isNotEmpty || (data.phone ?? '').isNotEmpty || (data.headline ?? '').isNotEmpty;
+    bool syncSummary = (data.summary ?? '').isNotEmpty;
+    bool syncSkills = data.skills.isNotEmpty;
+    bool syncExp = data.experiences.isNotEmpty;
+    bool syncProjects = data.projects.isNotEmpty;
+    bool syncEdu = data.educations.isNotEmpty;
+    bool syncCerts = (data.certsOnlyCount + data.achievementsCount) > 0;
+    bool syncLinks = data.links.isNotEmpty;
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => NaukriFormDialog(
+          title: 'Resume Extracted (${data.wordCount} Words)',
+          subtitle: alreadySynced
+              ? 'All sections were auto-extracted & saved to your profile! Review or re-sync below.'
+              : 'Select the sections you want to auto-populate into your Naukri Next profile (duplicates skipped cleanly).',
+          primaryLabel: saving ? 'Importing...' : (alreadySynced ? 'Update Selected Sections' : 'Import Selected to Profile'),
+          saving: saving,
+          maxWidth: 620,
+          onSave: () async {
+            setS(() => saving = true);
+            try {
+              final counts = await ref.read(seekerRepositoryProvider).applyParsedResumeToProfile(
+                    data,
+                    applyIdentity: syncIdentity,
+                    applySummary: syncSummary,
+                    applySkills: syncSkills,
+                    applyExperiences: syncExp,
+                    applyProjects: syncProjects,
+                    applyEducations: syncEdu,
+                    applyCertifications: syncCerts,
+                    applyLinks: syncLinks,
+                  );
+              await ref.read(authControllerProvider.notifier).reloadSession(force: true);
+              ref.invalidate(seekerProfileBundleProvider);
+              if (ctx.mounted) Navigator.pop(ctx);
+              _toast(
+                'Imported: ${counts['skills'] ?? 0} skills, '
+                '${counts['experiences'] ?? 0} exp, '
+                '${counts['projects'] ?? 0} projects, '
+                '${counts['educations'] ?? 0} studies, '
+                '${counts['certifications'] ?? 0} awards/certs, '
+                '${counts['links'] ?? 0} links!',
+              );
+            } catch (e) {
+              if (ctx.mounted) setS(() => saving = false);
+              _toast('Import failed: $e', isError: true);
+            }
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (alreadySynced)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(color: NaukriColors.emeraldTint, borderRadius: BorderRadius.circular(10)),
+                  child: Text(
+                    'All extracted sections gathered & saved to profile cleanly'
+                    '${compressionLabel.isNotEmpty ? " · Compressed $compressionLabel" : ""}.',
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: NaukriColors.navyInk),
+                  ),
+                ),
+              if (data.wordCount < 10)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(color: NaukriColors.amberTint, borderRadius: BorderRadius.circular(10)),
+                  child: const Text(
+                    'Limited text detected (scanned image PDF or password-protected file). Paste highlights in notes for best extraction.',
+                    style: TextStyle(fontSize: 12.5),
+                  ),
+                ),
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: syncIdentity,
+                onChanged: (v) => setS(() => syncIdentity = v == true),
+                title: const Text('Name, Phone, City, Role & Headline', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                subtitle: Text(
+                  [
+                    if ((data.fullName ?? '').isNotEmpty) 'Name: ${data.fullName}',
+                    if ((data.phone ?? '').isNotEmpty) 'Phone: ${data.phone}',
+                    if ((data.city ?? '').isNotEmpty) 'City: ${data.city}',
+                    if ((data.currentDesignation ?? '').isNotEmpty) 'Role: ${data.currentDesignation}',
+                    if (data.detectedYears != null) '${data.detectedYears} Yrs Exp',
+                    if ((data.headline ?? '').isNotEmpty) 'Headline: ${data.headline}',
+                  ].join(' · '),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: syncSummary,
+                onChanged: (data.summary ?? '').isEmpty ? null : (v) => setS(() => syncSummary = v == true),
+                title: const Text('Profile Summary / About', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                subtitle: Text(
+                  (data.summary ?? '').isEmpty ? 'No summary paragraph detected' : data.summary!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: syncSkills,
+                onChanged: data.skills.isEmpty ? null : (v) => setS(() => syncSkills = v == true),
+                title: Text('Technical & Key Skills (${data.skills.length})', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                subtitle: Text(
+                  data.skills.isEmpty ? 'None found' : data.skills.take(12).join(', '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: syncExp,
+                onChanged: data.experiences.isEmpty ? null : (v) => setS(() => syncExp = v == true),
+                title: Text('Work Experience & Internships (${data.experiences.length})', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                subtitle: Text(
+                  data.experiences.isEmpty
+                      ? 'None found'
+                      : data.experiences.map((e) => '${e.designation} @ ${e.companyName}').join(' | '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: syncProjects,
+                onChanged: data.projects.isEmpty ? null : (v) => setS(() => syncProjects = v == true),
+                title: Text('Projects & Builds (${data.projects.length})', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                subtitle: Text(
+                  data.projects.isEmpty
+                      ? 'None found'
+                      : data.projects.map((p) => p.title).join(' | '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: syncEdu,
+                onChanged: data.educations.isEmpty ? null : (v) => setS(() => syncEdu = v == true),
+                title: Text('Education & Studies (${data.educations.length})', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                subtitle: Text(
+                  data.educations.isEmpty
+                      ? 'None found'
+                      : data.educations.map((ed) => '${ed.degreeName} · ${ed.instituteName}${ed.passingYear != null ? " (${ed.passingYear})" : ""}').join(' | '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: syncCerts,
+                onChanged: (data.certsOnlyCount + data.achievementsCount) == 0 ? null : (v) => setS(() => syncCerts = v == true),
+                title: Text('Certifications & Achievements (${data.certsOnlyCount + data.achievementsCount})', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                subtitle: Text(
+                  (data.certsOnlyCount + data.achievementsCount) == 0
+                      ? 'None found'
+                      : data.certifications.where((c) => c.kind != 'online_profile').map((c) => c.title).take(4).join(' | '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: syncLinks,
+                onChanged: data.links.isEmpty ? null : (v) => setS(() => syncLinks = v == true),
+                title: Text('Links & Online Profiles (${data.links.length})', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                subtitle: Text(
+                  data.links.isEmpty
+                      ? 'None found'
+                      : data.links.map((l) => '${l.platform}: ${l.url}').join('\n'),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _addSkillDialog() async {
@@ -2856,9 +3128,10 @@ class _SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = Breakpoints.isMobile(context);
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: EdgeInsets.all(isMobile ? 14 : 18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -2871,15 +3144,20 @@ class _SectionCard extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(icon, size: 18, color: NaukriColors.primaryBlue),
+                    Icon(icon, size: 17, color: NaukriColors.primaryBlue),
                     const SizedBox(width: 8),
-                    Flexible(child: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800))),
+                    Flexible(
+                      child: Text(
+                        title,
+                        style: TextStyle(fontSize: isMobile ? 14.5 : 15, fontWeight: FontWeight.w800),
+                      ),
+                    ),
                   ],
                 ),
                 ?trailing,
               ],
             ),
-            const Divider(height: 18),
+            const Divider(height: 16),
             child,
           ],
         ),
@@ -2888,12 +3166,165 @@ class _SectionCard extends StatelessWidget {
   }
 }
 
+/// Clean full-width profile entry container keeping mobile titles & descriptions
+/// readable without cramped ListTile trailing columns.
+class _ProfileEntryTile extends StatelessWidget {
+  const _ProfileEntryTile({
+    required this.title,
+    required this.subtitle,
+    this.badgeLabel,
+    this.description = '',
+    this.footnote,
+    this.linkUrl,
+    this.onEdit,
+    required this.onDelete,
+  });
+
+  final String title;
+  final String subtitle;
+  final String? badgeLabel;
+  final String description;
+  final String? footnote;
+  final String? linkUrl;
+  final VoidCallback? onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: NaukriColors.canvas,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: NaukriColors.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (badgeLabel != null && badgeLabel!.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: NaukriColors.primaryBlueTint,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          badgeLabel!,
+                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: NaukriColors.primaryBlue),
+                        ),
+                      ),
+                    Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: NaukriColors.navyInk)),
+                  ],
+                ),
+              ),
+              if (onEdit != null)
+                IconButton(
+                  tooltip: 'Edit',
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                  padding: EdgeInsets.zero,
+                  onPressed: onEdit,
+                  icon: const Icon(LucideIcons.pencil, size: 15, color: NaukriColors.slateText),
+                ),
+              IconButton(
+                tooltip: 'Delete',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                padding: EdgeInsets.zero,
+                onPressed: onDelete,
+                icon: const Icon(LucideIcons.trash2, size: 15, color: NaukriColors.rose),
+              ),
+            ],
+          ),
+          if (subtitle.trim().isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(subtitle, style: const TextStyle(fontSize: 12, color: NaukriColors.mutedText)),
+          ],
+          if (description.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _ExpandableDescription(text: description.trim(), collapsedLines: 2),
+          ],
+          if (footnote != null && footnote!.trim().isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(footnote!, style: const TextStyle(fontSize: 11.5, color: NaukriColors.primaryBlue, fontWeight: FontWeight.w600)),
+          ],
+          if (linkUrl != null && linkUrl!.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            InkWell(
+              onTap: () => SecurityValidators.launchSafeUrl(context, linkUrl),
+              child: Text(
+                linkUrl!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, color: NaukriColors.primaryBlue, decoration: TextDecoration.underline),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Concise expandable paragraph widget so multi-line summaries & resume
+/// descriptions stay compact and uncluttered on mobile screens.
+class _ExpandableDescription extends StatefulWidget {
+  const _ExpandableDescription({required this.text, this.collapsedLines = 2});
+  final String text;
+  final int collapsedLines;
+
+  @override
+  State<_ExpandableDescription> createState() => _ExpandableDescriptionState();
+}
+
+class _ExpandableDescriptionState extends State<_ExpandableDescription> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final long = widget.text.length > 105 || widget.text.contains('\n');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          widget.text,
+          maxLines: (!long || _expanded) ? null : widget.collapsedLines,
+          overflow: (!long || _expanded) ? TextOverflow.visible : TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12.8, height: 1.45, color: NaukriColors.slateText),
+        ),
+        if (long) ...[
+          const SizedBox(height: 3),
+          GestureDetector(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Text(
+              _expanded ? 'Show less' : 'Read more',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: NaukriColors.primaryBlue),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 class _StatMiniTile extends StatelessWidget {
-  const _StatMiniTile(this.label, this.value, this.icon, this.color);
+  const _StatMiniTile(this.label, this.value, this.icon, this.color, {this.width = 142});
   final String label;
   final String value;
   final IconData icon;
   final Color color;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
@@ -2901,7 +3332,7 @@ class _StatMiniTile extends StatelessWidget {
     final isPct = trimmed.endsWith('%');
     final parsedInt = int.tryParse(isPct ? trimmed.substring(0, trimmed.length - 1) : trimmed);
     return Container(
-      width: 142,
+      width: width,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: NaukriColors.canvas,

@@ -1,11 +1,17 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:naukrinext/app/router.dart';
 import 'package:naukrinext/app/theme/breakpoints.dart';
 import 'package:naukrinext/core/cache/local_cache.dart';
 import 'package:naukrinext/core/providers/supabase_providers.dart';
+import 'package:naukrinext/core/security/security_validators.dart';
 import 'package:naukrinext/core/utils/formatters.dart';
 import 'package:naukrinext/features/seeker/data/seeker_repository.dart';
 import 'package:naukrinext/app/theme/naukri_theme.dart';
@@ -13,6 +19,8 @@ import 'package:naukrinext/features/seeker/pages/job_detail_page.dart';
 import 'package:naukrinext/shared/models/job_models.dart';
 import 'package:naukrinext/shared/models/resdex_models.dart';
 import 'package:naukrinext/shared/models/user_models.dart';
+import 'package:naukrinext/shared/services/file_compression_service.dart';
+import 'package:naukrinext/shared/services/resume_smart_parser.dart';
 import 'package:naukrinext/shared/widgets/naukri_pickers.dart';
 import 'package:naukrinext/shared/widgets/naukri_skeletons.dart';
 import 'package:naukrinext/shared/widgets/naukri_widgets.dart';
@@ -211,7 +219,7 @@ void main() {
       expect(find.text('Buyout OK'), findsOneWidget);
 
       await tester.tap(find.text('Save'));
-      await tester.tap(find.text('Apply'));
+      await tester.tap(find.text('Apply Now'));
       await tester.pump();
       expect(savedTapped, isTrue);
       expect(applied, isTrue);
@@ -519,11 +527,13 @@ void main() {
       expect(resolvePortalRedirect(auth: guest, matchedLocation: '/recruiter'), '/auth');
       expect(resolvePortalRedirect(auth: guest, matchedLocation: '/admin'), '/auth');
 
-      expect(resolvePortalRedirect(auth: seekerState, matchedLocation: '/'), '/seeker/profile');
-      expect(resolvePortalRedirect(auth: seekerState, matchedLocation: '/auth'), '/seeker/profile');
-      expect(resolvePortalRedirect(auth: seekerState, matchedLocation: '/recruiter'), '/seeker/profile');
-      expect(resolvePortalRedirect(auth: seekerState, matchedLocation: '/admin'), '/seeker/profile');
+      expect(resolvePortalRedirect(auth: seekerState, matchedLocation: '/'), '/seeker');
+      expect(resolvePortalRedirect(auth: seekerState, matchedLocation: '/auth'), '/seeker');
+      expect(resolvePortalRedirect(auth: seekerState, matchedLocation: '/recruiter'), '/seeker');
+      expect(resolvePortalRedirect(auth: seekerState, matchedLocation: '/admin'), '/seeker');
+      expect(resolvePortalRedirect(auth: seekerState, matchedLocation: '/seeker'), isNull);
       expect(resolvePortalRedirect(auth: seekerState, matchedLocation: '/seeker/profile'), isNull);
+      expect(resolvePortalRedirect(auth: seekerState, matchedLocation: '/seeker/privacy'), isNull);
       expect(resolvePortalRedirect(auth: seekerState, matchedLocation: '/seeker/jobs'), isNull);
 
       expect(
@@ -606,9 +616,11 @@ void main() {
           AdaptiveNavDestination(label: 'ATS', icon: LucideIcons.kanban, route: '/recruiter/ats'),
         ],
       );
-      expect(find.text('Recruiter Dashboard'), findsOneWidget);
-      expect(find.text('Post a Job'), findsOneWidget);
+      expect(find.text('Workspace Home'), findsOneWidget);
+      expect(find.text('Post New Job'), findsOneWidget);
       expect(find.text('ATS Pipeline'), findsOneWidget);
+      expect(find.text('Candidate Chat & Offers'), findsOneWidget);
+      expect(find.text('Analytics & Plans'), findsOneWidget);
       expect(find.text('Sign Out'), findsOneWidget);
       expect(find.text('Job Seeker Portal'), findsNothing);
       expect(find.text('Super Admin Console'), findsNothing);
@@ -702,6 +714,445 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.byType(NaukriJobListSkeleton), findsOneWidget);
       expect(find.byType(NaukriGridSkeleton), findsOneWidget);
+    });
+  });
+
+  group('ResumeSmartParser Deep Extraction', () {
+    test('Extracts Name, Summary, Skills, Experiences, Projects, Studies, Achievements & Online Links', () {
+      const sampleResume = '''
+Sivamanikanta Mallipurapu
+Senior Flutter & Cloud Architect | Bengaluru
+siva.dev@example.com | +91 9876543210 | linkedin.com/in/sivadev | https://github.com/sivadev | https://sivafolio.dev
+
+PROFESSIONAL SUMMARY
+Full-stack product engineer with 4.5 years of experience architecting cross-platform Flutter apps and high-scale PostgreSQL backends with Supabase and AWS.
+
+TECHNICAL SKILLS
+Languages: Dart, TypeScript, Python, SQL
+Frameworks & Cloud: Flutter, Riverpod, Supabase, PostgreSQL, Docker, Kubernetes, AWS
+
+WORK EXPERIENCE
+Lead Flutter Engineer — Arkio Technologies
+Jan 2023 - Present
+- Architected multi-tier responsive web and mobile apps with zero jank and offline sync.
+- Built real-time ATS pipelines in Supabase and Edge Functions cutting latency by 45%.
+
+Software Engineer — FinStack Labs
+Jun 2021 - Dec 2022
+- Shipped UPI checkout flows serving 2M+ monthly users using Flutter and REST APIs.
+
+PROJECTS
+Naukri Next Recruitment Suite | Flutter, Supabase, PostgreSQL
+https://github.com/sivadev/naukri-next
+- Engineered Resdex Boolean search, RMS ATS Kanban stages, and AI ATS Diff scoring.
+
+AI Voice Mock Interview Coach | Python, LangChain, React
+- Built speech rubric evaluation pipeline with deterministic scoring.
+
+EDUCATION
+B.Tech in Computer Science and Engineering — NIT Surathkal
+2017 - 2021 | CGPA: 8.9/10
+
+12th Senior Secondary (CBSE) — Narayana Junior College
+2017 | 95.4%
+
+CERTIFICATIONS
+AWS Certified Solutions Architect - Amazon Web Services
+
+ACHIEVEMENTS
+- Winner of National Smart India Hackathon 2020 (First Prize)
+- Published IEEE Paper on Low-Latency Real-Time State Synchronization
+''';
+
+      final parsed = ResumeSmartParser.parse(sampleResume);
+
+      expect(parsed.fullName, 'Sivamanikanta Mallipurapu');
+      expect(parsed.email, 'siva.dev@example.com');
+      expect(parsed.phone, '+91 9876543210');
+      expect(parsed.city, 'Bengaluru');
+      expect(parsed.summary, contains('Full-stack product engineer'));
+      expect(parsed.skills, containsAll(['Flutter', 'Dart', 'Supabase', 'PostgreSQL', 'AWS', 'Docker']));
+      expect(parsed.experiences.length, 2);
+      expect(parsed.experiences.first.designation, 'Lead Flutter Engineer');
+      expect(parsed.experiences.first.companyName, 'Arkio Technologies');
+      expect(parsed.experiences.first.isCurrent, isTrue);
+      expect(parsed.projects.length, 2);
+      expect(parsed.projects.first.title, contains('Naukri Next Recruitment Suite'));
+      expect(parsed.projects.first.projectUrl, 'https://github.com/sivadev/naukri-next');
+      expect(parsed.educations.length, 2);
+      expect(parsed.educations.first.level, 'graduation');
+      expect(parsed.educations.first.instituteName, contains('NIT Surathkal'));
+      expect(parsed.educations.first.gradeValue, '8.9/10');
+      expect(parsed.educations[1].level, '12th');
+      expect(parsed.educations[1].gradeValue, '95.4%');
+      expect(parsed.certsOnlyCount, greaterThanOrEqualTo(1));
+      expect(parsed.achievementsCount, greaterThanOrEqualTo(2));
+      expect(parsed.links.map((l) => l.platform), containsAll(['LinkedIn Profile', 'GitHub Profile', 'Portfolio / Website']));
+    });
+
+    test('Extracts text and hidden hyperlink URLs from compressed DOCX XML', () async {
+      final relsXml = '''<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://linkedin.com/in/docx-user" TargetMode="External"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://github.com/docx-user" TargetMode="External"/>
+</Relationships>''';
+
+      final docXml = '''<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <w:body>
+    <w:p><w:r><w:t>Priya Menon</w:t></w:r></w:p>
+    <w:p><w:hyperlink r:id="rId1"><w:r><w:t>LinkedIn</w:t></w:r></w:hyperlink><w:r><w:t> | </w:t></w:r><w:hyperlink r:id="rId2"><w:r><w:t>GitHub</w:t></w:r></w:hyperlink></w:p>
+    <w:p><w:r><w:t>EDUCATION</w:t></w:r></w:p>
+    <w:p><w:r><w:t>M.Tech in AI — IIIT Hyderabad (2023) | CGPA: 9.2</w:t></w:r></w:p>
+    <w:p><w:r><w:t>SKILLS</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Python, PyTorch, FastAPI, PostgreSQL</w:t></w:r></w:p>
+  </w:body>
+</w:document>''';
+
+      final arch = Archive()
+        ..addFile(ArchiveFile.bytes('word/_rels/document.xml.rels', utf8.encode(relsXml)))
+        ..addFile(ArchiveFile.bytes('word/document.xml', utf8.encode(docXml)));
+      final docxBytes = Uint8List.fromList(ZipEncoder().encodeBytes(arch));
+
+      final extracted = await ResumeSmartParser.extractFromBytes(docxBytes, fileName: 'cv.docx');
+      expect(extracted.links, containsAll(['https://linkedin.com/in/docx-user', 'https://github.com/docx-user']));
+
+      final parsed = ResumeSmartParser.parse(extracted.text, extractedLinks: extracted.links);
+      expect(parsed.fullName, 'Priya Menon');
+      expect(parsed.educations.length, 1);
+      expect(parsed.educations.first.level, 'post_graduation');
+      expect(parsed.skills, containsAll(['Python', 'PyTorch', 'FastAPI', 'PostgreSQL']));
+      expect(parsed.links.map((l) => l.url), containsAll(['https://linkedin.com/in/docx-user', 'https://github.com/docx-user']));
+    });
+
+    test('Extracts text streams and /URI link annotations from PDF bytes', () async {
+      const contentStream = '''BT
+/F1 12 Tf
+1 0 0 1 72 720 Tm
+(Arjun Sharma) Tj
+0 -18 Td
+(EXPERIENCE) Tj
+0 -14 Td
+(Backend Engineer - CloudScale Labs) Tj
+0 -14 Td
+(Feb 2022 - Present) Tj
+0 -18 Td
+(PROJECTS) Tj
+0 -14 Td
+(Realtime Mesh Chat | Go, Redis) Tj
+ET''';
+      final compressed = const ZLibEncoder().encode(utf8.encode(contentStream));
+      final pdfHeader = utf8.encode(
+        '%PDF-1.4\n1 0 obj << /Type /Annot /Subtype /Link /A << /S /URI /URI (https://github.com/arjun-pdf) >> >> endobj\n'
+        '2 0 obj << /Filter /FlateDecode /Length ${compressed.length} >>\nstream\n',
+      );
+      final pdfFooter = utf8.encode('\nendstream\nendobj\n%%EOF');
+      final pdfBytes = Uint8List.fromList([...pdfHeader, ...compressed, ...pdfFooter]);
+
+      final extracted = await ResumeSmartParser.extractFromBytes(pdfBytes, fileName: 'arjun.pdf');
+      expect(extracted.links, contains('https://github.com/arjun-pdf'));
+
+      final parsed = ResumeSmartParser.parse(extracted.text, extractedLinks: extracted.links);
+      expect(parsed.fullName, 'Arjun Sharma');
+      expect(parsed.experiences.length, 1);
+      expect(parsed.experiences.first.designation, 'Backend Engineer');
+      expect(parsed.experiences.first.companyName, 'CloudScale Labs');
+      expect(parsed.projects.length, 1);
+      expect(parsed.projects.first.title, 'Realtime Mesh Chat');
+      expect(parsed.links.map((l) => l.url), contains('https://github.com/arjun-pdf'));
+    });
+  });
+
+  group('SecurityValidators, Auth Guards & File Hardening', () {
+    test('parseSafeExternalUri rejects javascript:, data:, file:, userinfo spoofing & allows HTTPS', () {
+      expect(SecurityValidators.parseSafeExternalUri('javascript:alert(1)'), isNull);
+      expect(SecurityValidators.parseSafeExternalUri('data:text/html,<script>alert(1)</script>'), isNull);
+      expect(SecurityValidators.parseSafeExternalUri('file:///etc/passwd'), isNull);
+      expect(SecurityValidators.parseSafeExternalUri('https://trusted.com@evil.com/login'), isNull);
+      expect(SecurityValidators.parseSafeExternalUri('https://careers.acme.com/jobs?id=101')?.host, 'careers.acme.com');
+    });
+
+    test('validateUploadFile blocks magic-byte spoofing, SVG XSS & path traversal', () {
+      final fakeSvgAsPng = Uint8List.fromList(utf8.encode('<svg onload="alert(1)"></svg>'));
+      final badImg = SecurityValidators.validateUploadFile(fileName: 'avatar.png', bytes: fakeSvgAsPng, kind: UploadKind.image);
+      expect(badImg.isValid, isFalse);
+
+      final svgExtBlocked = SecurityValidators.validateUploadFile(fileName: 'logo.svg', bytes: fakeSvgAsPng, kind: UploadKind.image);
+      expect(svgExtBlocked.isValid, isFalse);
+
+      final realPng = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00]);
+      expect(SecurityValidators.validateUploadFile(fileName: 'logo.png', bytes: realPng, kind: UploadKind.image).isValid, isTrue);
+
+      final fakeExeAsPdf = Uint8List.fromList(utf8.encode('MZ\x90\x00'));
+      expect(SecurityValidators.validateUploadFile(fileName: 'cv.pdf', bytes: fakeExeAsPdf, kind: UploadKind.resume).isValid, isFalse);
+
+      final realPdf = Uint8List.fromList(utf8.encode('%PDF-1.4 sample resume body'));
+      expect(SecurityValidators.validateUploadFile(fileName: 'cv.pdf', bytes: realPdf, kind: UploadKind.resume).isValid, isTrue);
+
+      final cleanKey = SecurityValidators.safeStorageObjectKey('u1', '../../evil<script>.pdf');
+      expect(cleanKey.contains('..'), isFalse);
+      expect(cleanKey.startsWith('u1/'), isTrue);
+    });
+
+    test('Password complexity, domain rules, PII cache redaction & auth suspension work', () {
+      expect(SecurityValidators.validateRegistrationPassword('123456'), isNotNull);
+      expect(SecurityValidators.validateRegistrationPassword('Password123'), 'Password is too common; choose a stronger one');
+      expect(SecurityValidators.validateRegistrationPassword('Naukri#Secure2026'), isNull);
+      expect(SecurityValidators.isDisposableEmail('hack@mailinator.com'), isTrue);
+      expect(SecurityValidators.isFreePersonalDomain('hr@gmail.com'), isTrue);
+      expect(SecurityValidators.isFreePersonalDomain('hr@acme-corp.io'), isFalse);
+
+      final redacted = SecurityValidators.redactSensitiveCacheMap({
+        'profile': {'headline': 'Dev', 'pan': 'ABCDE1234F', 'date_of_birth': '1999-01-01'},
+        'resumes': [
+          {'title': 'CV', 'parsed_text': 'SECRET TEXT'},
+        ],
+      });
+      expect((redacted['profile'] as Map).containsKey('pan'), isFalse);
+      expect((redacted['profile'] as Map).containsKey('date_of_birth'), isFalse);
+      expect(((redacted['resumes'] as List).first as Map).containsKey('parsed_text'), isFalse);
+
+      expect(
+        resolvePortalRedirect(
+          auth: const AuthSessionState(
+            isLoading: false,
+            profile: AppProfile(
+              id: 'u-bad',
+              fullName: 'Suspended',
+              email: 'bad@example.com',
+              accountStatus: 'suspended',
+              activeRole: 'seeker',
+              roles: ['seeker'],
+            ),
+          ),
+          matchedLocation: '/seeker/profile',
+        ),
+        '/auth?blocked=suspended',
+      );
+      expect(
+        resolvePortalRedirect(auth: const AuthSessionState(isLoading: false), matchedLocation: '/seeker/profile'),
+        '/auth',
+      );
+      expect(
+        resolvePortalRedirect(auth: const AuthSessionState(isLoading: false), matchedLocation: '/seeker/search'),
+        isNull,
+      );
+    });
+  });
+
+  group('FileCompressionService (~30 KB Upload Optimizer)', () {
+    test('Compresses oversized noisy PNG image cleanly to <= 30 KB valid JPEG', () async {
+      final rng = math.Random(42);
+      final canvas = img.Image(width: 900, height: 900);
+      for (int y = 0; y < 900; y++) {
+        for (int x = 0; x < 900; x++) {
+          canvas.setPixelRgb(x, y, rng.nextInt(256), rng.nextInt(256), rng.nextInt(256));
+        }
+      }
+      final rawPng = Uint8List.fromList(img.encodePng(canvas));
+      expect(rawPng.length, greaterThan(100 * 1024));
+
+      final res = await FileCompressionService.compressForUpload(
+        bytes: rawPng,
+        fileName: 'profile_photo.png',
+        kind: UploadKind.image,
+      );
+
+      expect(res.fileName, 'profile_photo.jpg');
+      expect(res.bytes.length, lessThanOrEqualTo(FileCompressionService.targetUploadBytes));
+      expect(res.bytes[0], 0xFF);
+      expect(res.bytes[1], 0xD8);
+      expect(res.bytes[2], 0xFF);
+      expect(
+        SecurityValidators.validateUploadFile(fileName: res.fileName, bytes: res.bytes, kind: UploadKind.image).isValid,
+        isTrue,
+      );
+    });
+
+    test('Compresses bloated DOCX with media down to <= 30 KB while preserving full text extraction', () async {
+      const docXml =
+          '<?xml version="1.0" encoding="UTF-8"?>'
+          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+          '<w:p><w:r><w:t>PRIYA SHARMA</w:t></w:r></w:p>'
+          '<w:p><w:r><w:t>SUMMARY: Principal Flutter & Supabase Architect building hiring engines.</w:t></w:r></w:p>'
+          '<w:p><w:r><w:t>SKILLS: Flutter, Dart, PostgreSQL, Docker</w:t></w:r></w:p>'
+          '</w:body></w:document>';
+
+      // Build oversized embedded image media inside DOCX
+      final mediaCanvas = img.Image(width: 800, height: 800);
+      for (int y = 0; y < 800; y++) {
+        for (int x = 0; x < 800; x++) {
+          mediaCanvas.setPixelRgb(x, y, (x * 17) % 256, (y * 19) % 256, (x + y) % 256);
+        }
+      }
+      final bigJpg = Uint8List.fromList(img.encodeJpg(mediaCanvas, quality: 95));
+      final src = Archive()
+        ..addFile(ArchiveFile.string('word/document.xml', docXml))
+        ..addFile(ArchiveFile.bytes('word/media/big_photo.jpg', bigJpg));
+      final rawDocx = ZipEncoder().encodeBytes(src, level: DeflateLevel.bestSpeed);
+      expect(rawDocx.length, greaterThan(45 * 1024));
+
+      // Extract-first check on raw bytes BEFORE compression
+      final extractedFirst = await ResumeSmartParser.extractFromBytes(rawDocx, fileName: 'resume.docx');
+      expect(extractedFirst.text, contains('PRIYA SHARMA'));
+
+      final res = await FileCompressionService.compressForUpload(
+        bytes: rawDocx,
+        fileName: 'resume.docx',
+        kind: UploadKind.resume,
+        extractedText: extractedFirst.text,
+      );
+
+      expect(res.bytes.length, lessThanOrEqualTo(FileCompressionService.targetUploadBytes));
+      expect(res.bytes[0], 0x50);
+      expect(res.bytes[1], 0x4B);
+      final extractedAfter = await ResumeSmartParser.extractFromBytes(res.bytes, fileName: res.fileName);
+      expect(extractedAfter.text, contains('PRIYA SHARMA'));
+    });
+
+    test('Compresses large text PDF resume down to <= 30 KB valid PDF', () async {
+      final largeBody = List.generate(
+        520,
+        (i) => 'Experience Line $i: Architected high-scale Flutter web & mobile hiring systems with Supabase PostgreSQL.',
+      ).join('\n');
+      final fakeLargePdf = Uint8List.fromList(utf8.encode('%PDF-1.4\n$largeBody\n%%EOF'));
+      expect(fakeLargePdf.length, greaterThan(45 * 1024));
+
+      final res = await FileCompressionService.compressForUpload(
+        bytes: fakeLargePdf,
+        fileName: 'large_cv.pdf',
+        kind: UploadKind.resume,
+        extractedText: largeBody,
+      );
+
+      expect(res.fileName, 'large_cv.pdf');
+      expect(res.bytes.length, lessThanOrEqualTo(FileCompressionService.targetUploadBytes));
+      expect(utf8.decode(res.bytes.sublist(0, 5), allowMalformed: true), '%PDF-');
+    });
+  });
+
+  group('Role-Scoped Notifications', () {
+    test('Recruiter never sees candidate profile_viewed notifications while Seeker keeps them', () {
+      const seeker = AppProfile(
+        id: 'cand-1',
+        fullName: 'Aarav Candidate',
+        email: 'aarav@example.com',
+        activeRole: 'seeker',
+        roles: ['seeker'],
+      );
+      const recruiter = AppProfile(
+        id: 'rec-1',
+        fullName: 'Riya Recruiter',
+        email: 'riya@wipro.com',
+        activeRole: 'recruiter',
+        roles: ['recruiter'],
+      );
+      const admin = AppProfile(
+        id: 'adm-1',
+        fullName: 'Ops Admin',
+        email: 'ops@naukrinext.com',
+        activeRole: 'admin',
+        roles: ['super_admin'],
+      );
+
+      final now = DateTime.now();
+      final mixed = [
+        NotificationItem(
+          id: 1,
+          type: 'profile_viewed',
+          title: 'Wipro unlocked your profile',
+          body: 'A verified recruiter viewed your profile via Resdex',
+          actionRoute: '/seeker/privacy',
+          createdAt: now,
+        ),
+        NotificationItem(
+          id: 2,
+          type: 'new_application',
+          title: 'New application received',
+          body: 'Candidate applied to Senior Flutter Engineer',
+          actionRoute: '/recruiter/ats',
+          createdAt: now,
+        ),
+        NotificationItem(
+          id: 3,
+          type: 'system',
+          title: 'KYC approved',
+          body: 'Platform notice',
+          createdAt: now,
+        ),
+      ];
+
+      final recruiterRole = resolveNotificationPortalRole(recruiter);
+      expect(recruiterRole, 'recruiter');
+      final recruiterList = filterNotificationsForPortalRole(mixed, portalRole: recruiterRole);
+      expect(recruiterList.map((n) => n.id), orderedEquals([2, 3]));
+      expect(recruiterList.any((n) => n.title.contains('unlocked your profile')), isFalse);
+
+      final seekerRole = resolveNotificationPortalRole(seeker);
+      expect(seekerRole, 'seeker');
+      final seekerList = filterNotificationsForPortalRole(mixed, portalRole: seekerRole);
+      expect(seekerList.map((n) => n.id), orderedEquals([1, 3]));
+
+      final adminRole = resolveNotificationPortalRole(admin);
+      expect(adminRole, 'admin');
+      final adminList = filterNotificationsForPortalRole(mixed, portalRole: adminRole);
+      expect(adminList.map((n) => n.id), orderedEquals([3]));
+    });
+
+    testWidgets('NaukriBrandLogo renders text-only NaukriNext without icon badge or pill', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: NaukriTheme.light,
+          home: const Scaffold(
+            body: Column(
+              children: [
+                NaukriBrandLogo(),
+                NaukriBrandLogo(onDark: true, portalLabel: 'Dream • Apply • Grow'),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('NaukriNext', findRichText: true), findsNWidgets(2));
+      expect(find.text('Dream • Apply • Grow'), findsOneWidget);
+      expect(find.byIcon(LucideIcons.send), findsNothing);
+    });
+
+    testWidgets('NaukriPillSearchBar syncs query, city, and exp when parent initial values update', (tester) async {
+      String queryVal = 'Flutter';
+      String cityVal = 'Bengaluru';
+
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (context, setState) => MaterialApp(
+            theme: NaukriTheme.light,
+            home: Scaffold(
+              body: Column(
+                children: [
+                  NaukriPillSearchBar(
+                    initialQuery: queryVal,
+                    initialCity: cityVal,
+                    onSearch: (_, _, _) {},
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      queryVal = 'Product Manager';
+                      cityVal = 'Mumbai';
+                    }),
+                    child: const Text('UpdateQuery'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Flutter'), findsOneWidget);
+      await tester.tap(find.text('UpdateQuery'));
+      await tester.pump();
+      expect(find.text('Product Manager'), findsOneWidget);
     });
   });
 }

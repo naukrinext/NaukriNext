@@ -6,12 +6,14 @@ import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
 import '../../../shared/widgets/naukri_motion.dart';
+import '../../../shared/widgets/naukri_widgets.dart';
 import '../providers/admin_providers.dart';
 
 class AdminNavItem {
   const AdminNavItem({
     required this.group,
     required this.label,
+    required this.mobileLabel,
     required this.route,
     required this.icon,
     this.badgeKey,
@@ -19,6 +21,7 @@ class AdminNavItem {
 
   final String group;
   final String label;
+  final String mobileLabel;
   final String route;
   final IconData icon;
   final String? badgeKey;
@@ -26,65 +29,89 @@ class AdminNavItem {
 
 const kAdminNavItems = <AdminNavItem>[
   AdminNavItem(
-    group: 'OVERVIEW',
-    label: 'Command Overview',
+    group: '1. EXECUTIVE',
+    label: 'Command & Telemetry',
+    mobileLabel: 'Home',
     route: '/admin',
     icon: LucideIcons.layoutDashboard,
   ),
   AdminNavItem(
-    group: 'OPERATIONS',
-    label: 'Orgs & KYC Queue',
+    group: '2. MARKETPLACE OPS',
+    label: 'Employers & KYC',
+    mobileLabel: 'Orgs',
     route: '/admin/orgs',
     icon: LucideIcons.building2,
     badgeKey: 'pending_kyc',
   ),
   AdminNavItem(
-    group: 'OPERATIONS',
-    label: 'Jobs & Scam Shield',
+    group: '2. MARKETPLACE OPS',
+    label: 'Jobs & Lifecycle',
+    mobileLabel: 'Jobs',
     route: '/admin/jobs',
     icon: LucideIcons.briefcase,
     badgeKey: 'flagged_jobs',
   ),
   AdminNavItem(
-    group: 'OPERATIONS',
-    label: 'Users & RBAC',
+    group: '2. MARKETPLACE OPS',
+    label: 'Seekers & BGV',
+    mobileLabel: 'Seekers',
     route: '/admin/users',
     icon: LucideIcons.users,
   ),
   AdminNavItem(
-    group: 'CATALOG & BILLING',
-    label: 'Billing, Plans & Ledger',
-    route: '/admin/billing',
-    icon: LucideIcons.wallet,
-  ),
-  AdminNavItem(
-    group: 'CATALOG & BILLING',
-    label: 'Taxonomy Master',
+    group: '3. SEARCH & REVENUE',
+    label: 'Taxonomy & AI Search',
+    mobileLabel: 'Taxonomy',
     route: '/admin/taxonomy',
     icon: LucideIcons.layers,
   ),
   AdminNavItem(
-    group: 'CATALOG & BILLING',
-    label: 'Assessments & CMS',
-    route: '/admin/cms',
-    icon: LucideIcons.sparkles,
+    group: '3. SEARCH & REVENUE',
+    label: 'Billing, Sales & Tax',
+    mobileLabel: 'Billing',
+    route: '/admin/billing',
+    icon: LucideIcons.wallet,
   ),
   AdminNavItem(
-    group: 'TRUST & GOVERNANCE',
-    label: 'UGC, Feed & Fraud',
+    group: '4. TRUST, COMMS & CMS',
+    label: 'Trust, Fraud & DPDP',
+    mobileLabel: 'Trust',
     route: '/admin/moderation',
     icon: LucideIcons.shieldAlert,
     badgeKey: 'open_fraud_reports',
   ),
   AdminNavItem(
-    group: 'TRUST & GOVERNANCE',
-    label: 'Settings & Audit Trail',
+    group: '4. TRUST, COMMS & CMS',
+    label: 'Comms & DLT Engine',
+    mobileLabel: 'Comms',
+    route: '/admin/comms',
+    icon: LucideIcons.send,
+  ),
+  AdminNavItem(
+    group: '4. TRUST, COMMS & CMS',
+    label: 'CMS, Ads & SEO',
+    mobileLabel: 'CMS',
+    route: '/admin/cms',
+    icon: LucideIcons.sparkles,
+  ),
+  AdminNavItem(
+    group: '5. SECURITY & DEV',
+    label: 'RBAC & Maker-Checker',
+    mobileLabel: 'RBAC',
+    route: '/admin/rbac',
+    icon: LucideIcons.lock,
+  ),
+  AdminNavItem(
+    group: '5. SECURITY & DEV',
+    label: 'Developer & Platform',
+    mobileLabel: 'Settings',
     route: '/admin/settings',
     icon: LucideIcons.settings,
   ),
 ];
 
-/// Dedicated Side-Nav Dashboard Shell exclusively rendered for authenticated Admin users.
+/// Dedicated Side-Nav Dashboard Shell matching the pure-white Naukri crisp UI system,
+/// exclusively rendered for authenticated Admin staff.
 class AdminDashboardShell extends ConsumerWidget {
   const AdminDashboardShell({
     super.key,
@@ -133,6 +160,9 @@ class AdminDashboardShell extends ConsumerWidget {
     ref.invalidate(adminReviewsProvider);
     ref.invalidate(adminSalariesProvider);
     ref.invalidate(adminFeedPostsProvider);
+    ref.invalidate(adminLivePulseProvider);
+    ref.invalidate(adminCandidatesDeepProvider);
+    ref.invalidate(adminWalkinDrivesProvider);
   }
 
   @override
@@ -140,15 +170,29 @@ class AdminDashboardShell extends ConsumerWidget {
     final tier = Breakpoints.of(context);
     final auth = ref.watch(authControllerProvider);
     final stats = ref.watch(adminStatsProvider).value ?? const <String, dynamic>{};
-    final activeItem = kAdminNavItems[_selectedIndex];
+    final activeIdx = _selectedIndex;
+    final activeItem = kAdminNavItems[activeIdx];
     final isMobile = tier == ScreenTier.mobile;
+    final path = Uri.tryParse(currentRoute)?.path ?? currentRoute;
+    final isMobileAdminHome = isMobile && path == '/admin';
     final sideWidth = tier == ScreenTier.desktop ? 268.0 : 236.0;
+
+    final mobileNavItems = [
+      kAdminNavItems[0],
+      kAdminNavItems[1],
+      kAdminNavItems[2],
+      kAdminNavItems[5],
+      kAdminNavItems[6],
+    ];
+    final matchedMobileIdx = mobileNavItems.indexWhere((item) => item.route == activeItem.route);
+    final mobileSelectedIdx = matchedMobileIdx >= 0 ? matchedMobileIdx : 0;
 
     return Scaffold(
       backgroundColor: NaukriColors.canvas,
       drawer: isMobile
           ? Drawer(
-              backgroundColor: const Color(0xFF0F172A),
+              backgroundColor: NaukriColors.card,
+              surfaceTintColor: Colors.transparent,
               child: SafeArea(
                 child: _AdminSidebarBody(
                   currentRoute: currentRoute,
@@ -164,7 +208,10 @@ class AdminDashboardShell extends ConsumerWidget {
           if (!isMobile)
             Container(
               width: sideWidth,
-              color: const Color(0xFF0F172A),
+              decoration: const BoxDecoration(
+                color: NaukriColors.card,
+                border: Border(right: BorderSide(color: NaukriColors.hairline)),
+              ),
               child: SafeArea(
                 child: _AdminSidebarBody(
                   currentRoute: currentRoute,
@@ -177,19 +224,41 @@ class AdminDashboardShell extends ConsumerWidget {
           Expanded(
             child: Column(
               children: [
-                _AdminTopHeader(
-                  title: activeItem.label,
-                  group: activeItem.group,
-                  showMenuButton: isMobile,
-                  auth: auth,
-                  onRefresh: () => _refreshAll(ref),
-                ),
+                if (!isMobileAdminHome)
+                  _AdminTopHeader(
+                    title: activeItem.label,
+                    group: activeItem.group,
+                    showMenuButton: isMobile,
+                    auth: auth,
+                    onRefresh: () => _refreshAll(ref),
+                  ),
                 Expanded(child: child),
               ],
             ),
           ),
         ],
       ),
+      bottomNavigationBar: isMobile
+          ? NavigationBar(
+              selectedIndex: mobileSelectedIdx,
+              height: 64,
+              backgroundColor: NaukriColors.card,
+              indicatorColor: NaukriColors.primaryBlueTint,
+              onDestinationSelected: (i) => context.go(mobileNavItems[i].route),
+              destinations: mobileNavItems.map((item) {
+                final badge = item.badgeKey == null ? 0 : ((stats[item.badgeKey] as num?)?.toInt() ?? 0);
+                return NavigationDestination(
+                  icon: Badge(
+                    isLabelVisible: badge > 0,
+                    backgroundColor: NaukriColors.coralAccent,
+                    label: Text('$badge'),
+                    child: Icon(item.icon, size: 19),
+                  ),
+                  label: item.mobileLabel,
+                );
+              }).toList(),
+            )
+          : null,
     );
   }
 }
@@ -226,16 +295,20 @@ class _AdminTopHeaderState extends ConsumerState<_AdminTopHeader> {
     final showMenuButton = widget.showMenuButton;
     final onRefresh = widget.onRefresh;
 
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 66),
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          color: NaukriColors.card,
-          border: Border(bottom: BorderSide(color: NaukriColors.hairline)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-          child: Row(
+    return Material(
+      color: NaukriColors.card,
+      child: SafeArea(
+        bottom: false,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 62),
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              color: NaukriColors.card,
+              border: Border(bottom: BorderSide(color: NaukriColors.hairline)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
             children: [
               if (showMenuButton)
                 Builder(
@@ -294,6 +367,15 @@ class _AdminTopHeaderState extends ConsumerState<_AdminTopHeader> {
                 offset: const Offset(0, 48),
                 onSelected: (val) async {
                   if (val == 'sign_out') {
+                    final ok = await showNaukriConfirmDialog(
+                      context,
+                      title: 'Sign Out of Admin Suite?',
+                      message: 'You are about to lock and sign out of the allocated Admin Command Center.',
+                      confirmLabel: 'Sign Out',
+                      destructive: true,
+                      icon: LucideIcons.logOut,
+                    );
+                    if (!ok) return;
                     await ref.read(authControllerProvider.notifier).signOut();
                     if (context.mounted) context.go('/auth');
                   } else if (val.startsWith('/admin')) {
@@ -347,10 +429,12 @@ class _AdminTopHeaderState extends ConsumerState<_AdminTopHeader> {
                   ],
                 ),
               ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
+    ),
     );
   }
 }
@@ -380,50 +464,27 @@ class _AdminSidebarBody extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [NaukriColors.primaryBlue, Color(0xFF4F46E5)]),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                alignment: Alignment.center,
-                child: const Text('n', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('naukri NEXT', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
-                    Text('ADMIN CONSOLE', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10.5, fontWeight: FontWeight.w700, letterSpacing: 0.9)),
-                  ],
-                ),
-              ),
-            ],
-          ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(18, 16, 18, 14),
+          child: NaukriBrandLogo(portalLabel: 'ADMIN SUITE', compact: true),
         ),
-        const Divider(color: Color(0xFF1E293B), height: 1),
+        const Divider(color: NaukriColors.hairline, height: 1),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             children: groups.entries.map((entry) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+                    padding: const EdgeInsets.fromLTRB(10, 14, 10, 6),
                     child: Text(
                       entry.key,
                       style: const TextStyle(
-                        color: Color(0xFF64748B),
+                        color: NaukriColors.mutedText,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: 1.0,
+                        letterSpacing: 0.9,
                       ),
                     ),
                   ),
@@ -437,26 +498,29 @@ class _AdminSidebarBody extends ConsumerWidget {
                         duration: NaukriMotion.durationOf(context, NaukriMotion.fast),
                         curve: NaukriMotion.curve,
                         decoration: BoxDecoration(
-                          color: active ? NaukriColors.primaryBlue : Colors.transparent,
+                          color: active ? NaukriColors.primaryBlueTint : Colors.transparent,
                           borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: active ? NaukriColors.primaryBlue.withValues(alpha: 0.25) : Colors.transparent,
+                          ),
                         ),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(10),
-                          hoverColor: active ? Colors.transparent : Colors.white.withValues(alpha: 0.06),
+                          hoverColor: active ? Colors.transparent : NaukriColors.surfaceSoft,
                           onTap: () {
                             if (closeDrawerOnTap) Navigator.pop(context);
                             context.go(item.route);
                           },
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                             child: Row(
                               children: [
                                 Icon(
                                   item.icon,
-                                  size: 18,
-                                  color: active ? Colors.white : const Color(0xFF94A3B8),
+                                  size: 17,
+                                  color: active ? NaukriColors.primaryBlue : NaukriColors.slateText,
                                 ),
-                                const SizedBox(width: 11),
+                                const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
                                     item.label,
@@ -465,14 +529,14 @@ class _AdminSidebarBody extends ConsumerWidget {
                                     style: TextStyle(
                                       fontSize: 13.5,
                                       fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                                      color: active ? Colors.white : const Color(0xFFCBD5E1),
+                                      color: active ? NaukriColors.primaryBlue : NaukriColors.navyInk,
                                     ),
                                   ),
                                 ),
                                 if (badgeCount > 0)
                                   NaukriCountBadge(
                                     count: badgeCount,
-                                    backgroundColor: active ? Colors.white.withValues(alpha: 0.22) : NaukriColors.coralAccent,
+                                    backgroundColor: active ? NaukriColors.primaryBlue : NaukriColors.coralAccent,
                                   ),
                               ],
                             ),
@@ -486,12 +550,16 @@ class _AdminSidebarBody extends ConsumerWidget {
             }).toList(),
           ),
         ),
-        const Divider(color: Color(0xFF1E293B), height: 1),
+        const Divider(color: NaukriColors.hairline, height: 1),
         Padding(
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
-              const Icon(LucideIcons.shieldCheck, size: 17, color: Color(0xFF34D399)),
+              const CircleAvatar(
+                radius: 15,
+                backgroundColor: NaukriColors.emeraldTint,
+                child: Icon(LucideIcons.shieldCheck, size: 16, color: NaukriColors.emerald),
+              ),
               const SizedBox(width: 9),
               Expanded(
                 child: Column(
@@ -501,21 +569,30 @@ class _AdminSidebarBody extends ConsumerWidget {
                       prof?.email ?? 'Admin Session',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+                      style: const TextStyle(color: NaukriColors.navyInk, fontSize: 12.5, fontWeight: FontWeight.w700),
                     ),
                     Text(
                       prof?.roles.join(', ') ?? 'admin',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                      style: const TextStyle(color: NaukriColors.mutedText, fontSize: 11),
                     ),
                   ],
                 ),
               ),
               IconButton(
                 tooltip: 'Sign Out',
-                icon: const Icon(LucideIcons.logOut, size: 17, color: Color(0xFFF87171)),
+                icon: const Icon(LucideIcons.logOut, size: 17, color: NaukriColors.rose),
                 onPressed: () async {
+                  final ok = await showNaukriConfirmDialog(
+                    context,
+                    title: 'Sign Out of Admin Suite?',
+                    message: 'You are about to lock and sign out of the allocated Admin Command Center.',
+                    confirmLabel: 'Sign Out',
+                    destructive: true,
+                    icon: LucideIcons.logOut,
+                  );
+                  if (!ok) return;
                   await ref.read(authControllerProvider.notifier).signOut();
                   if (context.mounted) context.go('/auth');
                 },

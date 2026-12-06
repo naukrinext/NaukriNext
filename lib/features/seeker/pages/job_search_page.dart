@@ -54,6 +54,7 @@ class _JobSearchPageState extends ConsumerState<JobSearchPage> {
   bool _loadingMore = false;
   bool _hasMore = true;
   bool _stealthMode = false;
+  bool _savedOnly = false;
 
   bool get _hasActiveFilters =>
       _query.trim().isNotEmpty ||
@@ -270,7 +271,201 @@ class _JobSearchPageState extends ConsumerState<JobSearchPage> {
     );
   }
 
+  int get _activeFilterCount {
+    int count = 0;
+    if (_expYears != null) count++;
+    if (_workModes.isNotEmpty) count++;
+    if (_companyTypes.isNotEmpty) count++;
+    if (_jobTypes.isNotEmpty) count++;
+    if (_departments.isNotEmpty) count++;
+    if (_salaryMin != null || _hideUndisclosed) count++;
+    if (_freshnessDays != null) count++;
+    if (_noticeMaxDays != null) count++;
+    if (_buyoutOnly) count++;
+    return count;
+  }
+
   Widget _buildSearchControlsHeader(ScreenTier tier, double hPad) {
+    final savedCount = ref.watch(seekerSavedJobsProvider).value?.length ?? 0;
+    final visibleCount = _savedOnly ? savedCount : _jobs.length;
+
+    if (tier == ScreenTier.mobile) {
+      final filterCount = _activeFilterCount;
+      final hasRemote = _workModes.contains('wfh');
+      return Container(
+        decoration: const BoxDecoration(
+          color: NaukriColors.card,
+          border: Border(bottom: BorderSide(color: NaukriColors.hairline)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              child: NaukriPillSearchBar(
+                initialQuery: _query,
+                initialCity: _city,
+                initialExpYears: _expYears,
+                onSearch: (q, exp, c) {
+                  _query = q;
+                  _expYears = exp;
+                  _city = c;
+                  _runSearch(reset: true);
+                },
+              ),
+            ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              child: Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _openMobileFiltersSheet,
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      backgroundColor: filterCount > 0 ? NaukriColors.primaryBlueTint : null,
+                      foregroundColor: filterCount > 0 ? NaukriColors.primaryBlue : NaukriColors.navyInk,
+                      side: BorderSide(color: filterCount > 0 ? NaukriColors.primaryBlue : NaukriColors.hairline),
+                    ),
+                    icon: const Icon(LucideIcons.slidersHorizontal, size: 14),
+                    label: Text(filterCount > 0 ? 'Filters ($filterCount)' : 'Filters'),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: NaukriColors.surfaceSoft,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: NaukriColors.hairline),
+                    ),
+                    child: NaukriCompactDropdown<String>(
+                      value: _sort,
+                      leadingIcon: LucideIcons.arrowUpDown,
+                      options: const [
+                        NaukriSelectOption(value: 'date', label: 'Sort: Newest'),
+                        NaukriSelectOption(value: 'relevance', label: 'Sort: Relevance'),
+                        NaukriSelectOption(value: 'salary_desc', label: 'Sort: Salary High'),
+                        NaukriSelectOption(value: 'rating_desc', label: 'Sort: Rating High'),
+                      ],
+                      onChanged: (v) {
+                        setState(() => _sort = v);
+                        _runSearch(reset: true);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        if (hasRemote) {
+                          _workModes.remove('wfh');
+                        } else {
+                          _workModes.add('wfh');
+                        }
+                      });
+                      _runSearch(reset: true);
+                    },
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      backgroundColor: hasRemote ? NaukriColors.primaryBlueTint : null,
+                      foregroundColor: hasRemote ? NaukriColors.primaryBlue : NaukriColors.slateText,
+                      side: BorderSide(color: hasRemote ? NaukriColors.primaryBlue : NaukriColors.hairline),
+                    ),
+                    icon: const Icon(LucideIcons.laptop, size: 14),
+                    label: const Text('Remote'),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => setState(() => _savedOnly = !_savedOnly),
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      backgroundColor: _savedOnly ? NaukriColors.primaryBlueTint : null,
+                      foregroundColor: _savedOnly ? NaukriColors.primaryBlue : NaukriColors.slateText,
+                      side: BorderSide(color: _savedOnly ? NaukriColors.primaryBlue : NaukriColors.hairline),
+                    ),
+                    icon: Icon(_savedOnly ? Icons.bookmark_rounded : LucideIcons.bookmark, size: 14),
+                    label: Text('Saved ($savedCount)'),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: _saveSearchAlert,
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      side: const BorderSide(color: NaukriColors.hairline),
+                    ),
+                    icon: const Icon(LucideIcons.bell, size: 14),
+                    label: const Text('Save Alert'),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => setState(() => _stealthMode = !_stealthMode),
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      backgroundColor: _stealthMode ? NaukriColors.primaryBlueTint : null,
+                      foregroundColor: _stealthMode ? NaukriColors.primaryBlue : NaukriColors.slateText,
+                      side: BorderSide(color: _stealthMode ? NaukriColors.primaryBlue : NaukriColors.hairline),
+                    ),
+                    icon: Icon(_stealthMode ? LucideIcons.layoutGrid : LucideIcons.table, size: 14),
+                    label: Text(_stealthMode ? 'Standard Cards' : 'Stealth Sheet'),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              width: double.infinity,
+              color: NaukriColors.canvas,
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '$visibleCount ${visibleCount == 1 ? 'Job' : 'Jobs'} ${_savedOnly ? 'Saved' : 'Found'}'
+                      '${_query.trim().isNotEmpty ? ' · "${_query.trim()}"' : ''}'
+                      '${_city.trim().isNotEmpty ? ' · ${_city.trim()}' : ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: NaukriColors.navyInk),
+                    ),
+                  ),
+                  if (_hasActiveFilters || _savedOnly)
+                    GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          _query = '';
+                          _city = '';
+                          _expYears = null;
+                          _workModes.clear();
+                          _companyTypes.clear();
+                          _jobTypes.clear();
+                          _departments.clear();
+                          _salaryMin = null;
+                          _hideUndisclosed = false;
+                          _freshnessDays = null;
+                          _noticeMaxDays = null;
+                          _buyoutOnly = false;
+                          _sort = 'date';
+                          _savedOnly = false;
+                        });
+                        _runSearch(reset: true);
+                      },
+                      child: const Text(
+                        'Clear all',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: NaukriColors.primaryBlue),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Padding(
       padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 12),
       child: Column(
@@ -308,7 +503,7 @@ class _JobSearchPageState extends ConsumerState<JobSearchPage> {
                         label: const Text('Filters'),
                       ),
                     Text(
-                      '${_jobs.length} ${_jobs.length == 1 ? 'Job' : 'Jobs'} Found',
+                      '$visibleCount ${visibleCount == 1 ? 'Job' : 'Jobs'} ${_savedOnly ? 'Saved' : 'Found'}',
                       style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: NaukriColors.navyInk),
                     ),
                   ],
@@ -318,6 +513,16 @@ class _JobSearchPageState extends ConsumerState<JobSearchPage> {
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    OutlinedButton.icon(
+                      onPressed: () => setState(() => _savedOnly = !_savedOnly),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: _savedOnly ? NaukriColors.primaryBlueTint : null,
+                        foregroundColor: _savedOnly ? NaukriColors.primaryBlue : NaukriColors.slateText,
+                        side: BorderSide(color: _savedOnly ? NaukriColors.primaryBlue : NaukriColors.hairline),
+                      ),
+                      icon: Icon(_savedOnly ? Icons.bookmark_rounded : LucideIcons.bookmark, size: 15),
+                      label: Text('Saved ($savedCount)'),
+                    ),
                     OutlinedButton.icon(
                       onPressed: () => setState(() => _stealthMode = !_stealthMode),
                       style: OutlinedButton.styleFrom(
@@ -368,18 +573,22 @@ class _JobSearchPageState extends ConsumerState<JobSearchPage> {
   @override
   Widget build(BuildContext context) {
     final tier = Breakpoints.of(context);
-    final hPad = tier == ScreenTier.mobile ? 14.0 : 24.0;
+    final hPad = tier == ScreenTier.mobile ? 12.0 : 24.0;
 
     if (tier == ScreenTier.mobile) {
-      return ListView(
-        children: [
-          _buildSearchControlsHeader(tier, hPad),
-          if (_loading && _jobs.isNotEmpty) const LinearProgressIndicator(minHeight: 2),
-          Padding(
-            padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 20),
-            child: _buildResultsList(openSplitOnTap: false, shrinkWrap: true),
-          ),
-        ],
+      return RefreshIndicator(
+        onRefresh: () => _runSearch(reset: true),
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            _buildSearchControlsHeader(tier, hPad),
+            if (_loading && _jobs.isNotEmpty) const LinearProgressIndicator(minHeight: 2),
+            Padding(
+              padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 24),
+              child: _buildResultsList(openSplitOnTap: false, shrinkWrap: true),
+            ),
+          ],
+        ),
       );
     }
 
@@ -471,19 +680,29 @@ class _JobSearchPageState extends ConsumerState<JobSearchPage> {
 
   Widget _buildResultsList({required bool openSplitOnTap, bool compactPadding = false, bool shrinkWrap = false}) {
     final listPad = (compactPadding || shrinkWrap) ? EdgeInsets.zero : const EdgeInsets.all(14);
-    if (_loading && _jobs.isEmpty) {
+    final savedAsync = ref.watch(seekerSavedJobsProvider);
+    final savedList = savedAsync.value ?? const <JobPosting>[];
+    final sourceJobs = _savedOnly ? savedList : _jobs;
+
+    if (!_savedOnly && _loading && _jobs.isEmpty) {
       return NaukriJobListSkeleton(
         count: shrinkWrap ? 2 : 4,
         padding: listPad,
       );
     }
-    if (_jobs.isEmpty) {
+    if (sourceJobs.isEmpty) {
       return NaukriEmptyState(
-        icon: LucideIcons.search,
-        title: 'No Matching Jobs Found',
-        subtitle: 'No jobs matched your active filter criteria. Clear filters to browse all verified roles.',
+        icon: _savedOnly ? LucideIcons.bookmark : LucideIcons.search,
+        title: _savedOnly ? 'No Saved Jobs Yet' : 'No Matching Jobs Found',
+        subtitle: _savedOnly
+            ? 'Tap the bookmark icon on any job card to save it here for quick comparison.'
+            : 'No jobs matched your active filter criteria. Clear filters to browse all verified roles.',
         action: OutlinedButton(
           onPressed: () {
+            if (_savedOnly) {
+              setState(() => _savedOnly = false);
+              return;
+            }
             setState(() {
               _query = '';
               _city = '';
@@ -499,7 +718,7 @@ class _JobSearchPageState extends ConsumerState<JobSearchPage> {
             });
             _runSearch(reset: true);
           },
-          child: const Text('Clear All Filters'),
+          child: Text(_savedOnly ? 'Show All Jobs' : 'Clear All Filters'),
         ),
       );
     }
@@ -523,7 +742,7 @@ class _JobSearchPageState extends ConsumerState<JobSearchPage> {
             DataColumn(label: Text('City', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: NaukriColors.mutedText))),
             DataColumn(label: Text('Status', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: NaukriColors.mutedText))),
           ],
-          rows: _jobs.map((j) {
+          rows: sourceJobs.map((j) {
             final selected = openSplitOnTap && _selectedJob?.id == j.id;
             return DataRow(
               selected: selected,
@@ -573,10 +792,10 @@ class _JobSearchPageState extends ConsumerState<JobSearchPage> {
       padding: listPad,
       shrinkWrap: shrinkWrap,
       physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
-      itemCount: _jobs.length + (_hasMore ? 1 : 0),
+      itemCount: sourceJobs.length + (!_savedOnly && _hasMore ? 1 : 0),
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (_, i) {
-        if (i == _jobs.length) {
+        if (i == sourceJobs.length) {
           return Center(
             child: OutlinedButton(
               onPressed: _loadingMore ? null : () => _runSearch(reset: false),
@@ -584,7 +803,7 @@ class _JobSearchPageState extends ConsumerState<JobSearchPage> {
             ),
           );
         }
-        final j = _jobs[i];
+        final j = sourceJobs[i];
         return NaukriJobCard(
           job: j,
           isSelected: openSplitOnTap && _selectedJob?.id == j.id,
@@ -600,10 +819,23 @@ class _JobSearchPageState extends ConsumerState<JobSearchPage> {
               final next = await ref.read(seekerRepositoryProvider).toggleSaveJob(j.id, j.isSaved);
               setState(() {
                 final upd = j.copyWith(isSaved: next);
-                _jobs[i] = upd;
+                _jobs = _jobs.map((item) => item.id == j.id ? upd : item).toList();
                 if (_selectedJob?.id == j.id) _selectedJob = upd;
               });
               ref.invalidate(seekerSavedJobsProvider);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(next ? 'Saved "${j.title}" to Saved Jobs.' : 'Removed "${j.title}" from Saved Jobs.'),
+                    action: next
+                        ? SnackBarAction(
+                            label: 'View Saved',
+                            onPressed: () => context.go('/seeker/applications?tab=1'),
+                          )
+                        : null,
+                  ),
+                );
+              }
             } catch (e) {
               if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
             }

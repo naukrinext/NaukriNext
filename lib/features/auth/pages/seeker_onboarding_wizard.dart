@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
+import '../../../core/security/security_validators.dart';
+import '../../../shared/services/resume_smart_parser.dart';
 import '../../../shared/widgets/naukri_pickers.dart';
 import '../../../shared/widgets/naukri_widgets.dart';
+import '../../seeker/providers/seeker_providers.dart';
 
 /// Guided 4-step Naukri Seeker & Campus Student onboarding wizard.
 class SeekerOnboardingWizard extends ConsumerStatefulWidget {
@@ -39,6 +41,7 @@ class _SeekerOnboardingWizardState extends ConsumerState<SeekerOnboardingWizard>
   final Set<String> _preferredCities = {'Bengaluru', 'Remote'};
   final Set<String> _workModes = {'hybrid', 'wfh'};
   String? _uploadedFileName;
+  ParsedResumeData? _parsedResume;
 
   @override
   void dispose() {
@@ -60,7 +63,19 @@ class _SeekerOnboardingWizardState extends ConsumerState<SeekerOnboardingWizard>
     );
     if (file == null) return;
     final bytes = await file.readAsBytes();
-    if (bytes.isEmpty) return;
+    final check = SecurityValidators.validateUploadFile(
+      fileName: file.name,
+      bytes: bytes,
+      kind: UploadKind.resume,
+    );
+    if (!check.isValid) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(check.error!), backgroundColor: NaukriColors.rose),
+        );
+      }
+      return;
+    }
 
     final client = ref.read(supabaseClientProvider);
     final uid = client.auth.currentUser?.id;
@@ -68,30 +83,60 @@ class _SeekerOnboardingWizardState extends ConsumerState<SeekerOnboardingWizard>
 
     setState(() => _saving = true);
     try {
-      final safeName = file.name.trim().replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-      final path = '$uid/${DateTime.now().millisecondsSinceEpoch}_$safeName';
-      await client.storage.from('resumes').uploadBinary(
-            path,
-            bytes,
-            fileOptions: const FileOptions(upsert: true),
+      final tax = ref.read(taxonomyProvider).value;
+      // Extract & store full sections into profile FIRST, compress toward ~30 KB, then upload.
+      final res = await ref.read(seekerRepositoryProvider).uploadResume(
+            title: 'Onboarding Resume',
+            fileName: file.name,
+            bytes: bytes,
+            parsedText: _resumeTextCtrl.text.trim(),
+            applyToProfile: true,
+            skillCatalog: tax?.skills ?? const [],
+            cityCatalog: tax?.cities ?? const [],
           );
-      final inserted = await client
-          .from('candidate_resumes')
-          .insert({
-            'user_id': uid,
-            'title': 'Onboarding Resume',
-            'storage_path': path,
-            'file_name': file.name,
-            'file_size_bytes': bytes.length,
-            'parsed_text': _resumeTextCtrl.text.trim(),
-            'is_default': true,
-          })
-          .select()
-          .single();
+      final parsed = res['parsed_data'];
+      final compLabel = res['compression_label']?.toString() ?? '';
+      await ref.read(authControllerProvider.notifier).reloadSession(force: true);
+      ref.invalidate(seekerProfileBundleProvider);
 
-      setState(() => _uploadedFileName = file.name);
-      // Automatically extract text & skills directly from uploaded PDF/DOCX/TXT in Supabase Storage
-      await _parseResumeText(resumeId: (inserted['id'] as num).toInt(), storagePath: path);
+      if (mounted && parsed is ParsedResumeData) {
+        setState(() {
+          _uploadedFileName = '$compLabel · ${file.name}';
+          _parsedResume = parsed;
+          if (parsed.skills.isNotEmpty) _selectedSkills.addAll(parsed.skills);
+          if (parsed.detectedYears != null && parsed.detectedYears! > 0) _expYears = parsed.detectedYears!.clamp(0, 25);
+          if (parsed.experiences.isEmpty && parsed.educations.isNotEmpty && (parsed.detectedYears ?? 0) <= 0) {
+            _workStatus = 'fresher';
+          }
+          if ((parsed.phone ?? '').isNotEmpty && _phoneCtrl.text.trim().isEmpty) {
+            _phoneCtrl.text = parsed.phone!;
+          }
+          if ((parsed.city ?? '').isNotEmpty) {
+            _cityCtrl.text = parsed.city!;
+          }
+          if ((parsed.currentDesignation ?? '').isNotEmpty && _designationCtrl.text.trim().isEmpty) {
+            _designationCtrl.text = parsed.currentDesignation!;
+          }
+          if ((parsed.currentCompany ?? '').isNotEmpty && _companyCtrl.text.trim().isEmpty) {
+            _companyCtrl.text = parsed.currentCompany!;
+          }
+          if (_resumeTextCtrl.text.trim().isEmpty && parsed.rawText.isNotEmpty) {
+            _resumeTextCtrl.text = parsed.rawText.length > 600 ? parsed.rawText.substring(0, 600) : parsed.rawText;
+          }
+          if (_headlineCtrl.text.trim().isEmpty && (parsed.headline ?? '').isNotEmpty) {
+            _headlineCtrl.text = parsed.headline!;
+          }
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Extracted & saved to profile (${parsed.skills.length} skills, '
+              '${parsed.experiences.length} exp, ${parsed.projects.length} projects, '
+              '${parsed.educations.length} studies) · Compressed $compLabel',
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Upload error: $e')));
@@ -101,42 +146,87 @@ class _SeekerOnboardingWizardState extends ConsumerState<SeekerOnboardingWizard>
     }
   }
 
-  Future<void> _parseResumeText({int? resumeId, String? storagePath}) async {
-    final text = _resumeTextCtrl.text.trim();
+  Future<void> _parseResumeText({
+    int? resumeId,
+    String? storagePath,
+    String? seedText,
+    List<String> extractedLinks = const [],
+    List<String> skillCatalog = const [],
+    List<String> cityCatalog = const [],
+  }) async {
+    final text = (seedText ?? _resumeTextCtrl.text).trim();
     if (text.isEmpty && storagePath == null && resumeId == null) return;
     setState(() => _saving = true);
     try {
-      final resp = await ref.read(supabaseClientProvider).functions.invoke(
-            'parse-resume',
-            body: {
-              'resume_id': ?resumeId,
-              'storage_path': ?storagePath,
-              'raw_text': text,
-              'apply_to_profile': false,
-            },
-          );
-      final data = resp.data is Map ? Map<String, dynamic>.from(resp.data as Map) : null;
-      if (data != null && mounted) {
-        final detected = List<String>.from(data['detected_skills'] ?? const []);
-        final yrs = (data['detected_years'] as num?)?.toDouble();
-        final preview = data['extracted_preview']?.toString() ?? '';
-        final headline = data['suggested_headline']?.toString() ?? '';
+      Map<String, dynamic> serverData = const {};
+      try {
+        final resp = await ref.read(supabaseClientProvider).functions.invoke(
+              'parse-resume',
+              body: {
+                'resume_id': ?resumeId,
+                'storage_path': ?storagePath,
+                if (text.isNotEmpty) 'raw_text': text,
+                'apply_to_profile': false,
+              },
+            );
+        if (resp.data is Map) serverData = Map<String, dynamic>.from(resp.data as Map);
+      } catch (_) {}
+
+      final tax = ref.read(taxonomyProvider).value;
+      final bestText = text.length >= (serverData['extracted_preview']?.toString().length ?? 0)
+          ? text
+          : serverData['extracted_preview']?.toString() ?? text;
+      final parsed = ResumeSmartParser.parse(
+        bestText,
+        extractedLinks: extractedLinks,
+        skillCatalog: {...skillCatalog, ...(tax?.skills ?? const []), ...List<String>.from(serverData['detected_skills'] ?? const [])}.toList(),
+        cityCatalog: {...cityCatalog, ...(tax?.cities ?? const [])}.toList(),
+      );
+
+      if (resumeId != null) {
+        try {
+          await ref.read(supabaseClientProvider).from('candidate_resumes').update({
+            'parsed_json': parsed.toParsedJson(),
+          }).eq('id', resumeId);
+        } catch (_) {}
+      }
+
+      if (mounted) {
         setState(() {
-          _selectedSkills.addAll(detected);
-          if (yrs != null && yrs > 0) _expYears = yrs;
-          if (_resumeTextCtrl.text.trim().isEmpty && preview.isNotEmpty) {
-            _resumeTextCtrl.text = preview;
+          _parsedResume = parsed;
+          if (parsed.skills.isNotEmpty) _selectedSkills.addAll(parsed.skills);
+          if (parsed.detectedYears != null && parsed.detectedYears! > 0) _expYears = parsed.detectedYears!.clamp(0, 25);
+          if (parsed.experiences.isEmpty && parsed.educations.isNotEmpty && (parsed.detectedYears ?? 0) <= 0) {
+            _workStatus = 'fresher';
           }
-          if (_headlineCtrl.text.trim().isEmpty && headline.isNotEmpty) {
-            _headlineCtrl.text = headline;
+          if ((parsed.phone ?? '').isNotEmpty && _phoneCtrl.text.trim().isEmpty) {
+            _phoneCtrl.text = parsed.phone!;
+          }
+          if ((parsed.city ?? '').isNotEmpty) {
+            _cityCtrl.text = parsed.city!;
+          }
+          if ((parsed.currentDesignation ?? '').isNotEmpty && _designationCtrl.text.trim().isEmpty) {
+            _designationCtrl.text = parsed.currentDesignation!;
+          }
+          if ((parsed.currentCompany ?? '').isNotEmpty && _companyCtrl.text.trim().isEmpty) {
+            _companyCtrl.text = parsed.currentCompany!;
+          }
+          if (_resumeTextCtrl.text.trim().isEmpty && parsed.rawText.isNotEmpty) {
+            _resumeTextCtrl.text = parsed.rawText.length > 600 ? parsed.rawText.substring(0, 600) : parsed.rawText;
+          }
+          if (_headlineCtrl.text.trim().isEmpty && (parsed.headline ?? '').isNotEmpty) {
+            _headlineCtrl.text = parsed.headline!;
           }
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              detected.isNotEmpty
-                  ? 'Extracted ${data['word_count'] ?? 0} words & detected ${detected.length} skills (${detected.take(5).join(", ")})!'
-                  : 'Resume uploaded (${data['word_count'] ?? 0} words extracted). Add/select key skills on Step 4.',
+              'Extracted ${parsed.wordCount} words: '
+              '${parsed.skills.length} skills, '
+              '${parsed.experiences.length} exp, '
+              '${parsed.projects.length} projects, '
+              '${parsed.educations.length} education, '
+              '${parsed.certifications.length} certs/links!',
             ),
           ),
         );
@@ -190,7 +280,22 @@ class _SeekerOnboardingWizardState extends ConsumerState<SeekerOnboardingWizard>
         );
       }
 
+      if (_parsedResume != null) {
+        await ref.read(seekerRepositoryProvider).applyParsedResumeToProfile(
+              _parsedResume!,
+              applyIdentity: false,
+              applySummary: true,
+              applySkills: false,
+              applyExperiences: true,
+              applyProjects: true,
+              applyEducations: true,
+              applyCertifications: true,
+              applyLinks: true,
+            );
+      }
+
       await ref.read(authControllerProvider.notifier).reloadSession();
+      ref.invalidate(seekerProfileBundleProvider);
       if (mounted) context.go('/seeker/profile');
     } catch (e) {
       if (mounted) {
@@ -297,8 +402,43 @@ class _SeekerOnboardingWizardState extends ConsumerState<SeekerOnboardingWizard>
                       OutlinedButton.icon(
                         onPressed: _saving ? null : () => _parseResumeText(),
                         icon: const Icon(LucideIcons.sparkles, size: 16),
-                        label: const Text('Run Smart Resume Parser'),
+                        label: const Text('Run Deep Resume Extractor'),
                       ),
+                      if (_parsedResume != null) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: NaukriColors.emeraldTint.withValues(alpha: 0.65),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: NaukriColors.emerald.withValues(alpha: 0.35)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Auto-Extracted Sections Ready for Your Profile:',
+                                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: NaukriColors.navyInk),
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  if ((_parsedResume!.fullName ?? '').isNotEmpty) Chip(label: Text('Name: ${_parsedResume!.fullName}')),
+                                  if ((_parsedResume!.summary ?? '').isNotEmpty) const Chip(label: Text('Summary Ready')),
+                                  Chip(label: Text('${_parsedResume!.skills.length} Skills')),
+                                  Chip(label: Text('${_parsedResume!.experiences.length} Experiences')),
+                                  Chip(label: Text('${_parsedResume!.projects.length} Projects')),
+                                  Chip(label: Text('${_parsedResume!.educations.length} Education')),
+                                  Chip(label: Text('${_parsedResume!.certsOnlyCount + _parsedResume!.achievementsCount} Certs & Awards')),
+                                  Chip(label: Text('${_parsedResume!.links.length} Online Links')),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ] else if (_step == 2) ...[
                       Text('Experience, Compensation & Notice Period', style: Theme.of(context).textTheme.headlineSmall),
                       const SizedBox(height: 14),

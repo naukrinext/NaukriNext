@@ -95,3 +95,21 @@ final recruiterScorecardsProvider = FutureProvider<List<Map<String, dynamic>>>((
   if (orgId == null) return [];
   return ref.read(recruiterRepositoryProvider).fetchOrgScorecards(orgId);
 });
+
+final recruiterConversationsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  final orgId = ref.watch(authControllerProvider.select((a) => a.activeOrg?.id));
+  if (orgId == null) return [];
+  return ref.read(recruiterRepositoryProvider).fetchOrgConversations(orgId);
+});
+
+final recruiterTeamMembersProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  final orgId = ref.watch(authControllerProvider.select((a) => a.activeOrg?.id));
+  if (orgId == null) return [];
+  return ref.read(recruiterRepositoryProvider).fetchOrgTeamMembers(orgId);
+});
+
+final recruiterOffersProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  final orgId = ref.watch(authControllerProvider.select((a) => a.activeOrg?.id));
+  if (orgId == null) return [];
+  return ref.read(recruiterRepositoryProvider).fetchOrgReleasedOffers(orgId);
+});

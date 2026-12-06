@@ -6,13 +6,19 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
+import '../../../core/security/security_validators.dart';
 import '../../../shared/widgets/naukri_motion.dart';
 import '../../../shared/widgets/naukri_widgets.dart';
 
 class AuthPortalPage extends ConsumerStatefulWidget {
-  const AuthPortalPage({super.key, this.initialMode = 'login'});
+  const AuthPortalPage({
+    super.key,
+    this.initialMode = 'login',
+    this.blockedNotice,
+  });
 
   final String initialMode;
+  final String? blockedNotice;
 
   @override
   ConsumerState<AuthPortalPage> createState() => _AuthPortalPageState();
@@ -23,11 +29,10 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
   final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
-  final _otpCtrl = TextEditingController();
 
   late bool _isRegister;
   String _roleIntent = 'seeker'; // 'seeker' | 'recruiter'
-  bool _awaitingOtp = false;
+  bool _awaitingEmailConfirm = false;
   bool _loading = false;
   bool _obscure = true;
 
@@ -42,7 +47,6 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
     _nameCtrl.dispose();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
-    _otpCtrl.dispose();
     super.dispose();
   }
 
@@ -55,6 +59,18 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
 
     try {
       if (_isRegister) {
+        if (SecurityValidators.isDisposableEmail(email)) {
+          setState(() => _loading = false);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Temporary or disposable email domains are blocked. Use a permanent email address.'),
+                backgroundColor: NaukriColors.rose,
+              ),
+            );
+          }
+          return;
+        }
         final res = await client.auth.signUp(
           email: email,
           password: pwd,
@@ -66,11 +82,11 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
         if (res.session == null) {
           if (mounted) {
             setState(() {
-              _awaitingOtp = true;
+              _awaitingEmailConfirm = true;
               _loading = false;
             });
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Verification code sent to your email. Enter the code to activate your account.')),
+              const SnackBar(content: Text('Confirmation link sent to your email. Click the link, then tap Continue.')),
             );
           }
           return;
@@ -90,47 +106,23 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
           } else if (prof != null && (auth.activeRole == 'recruiter' || prof.isRecruiter)) {
             context.go(auth.activeOrg != null ? '/recruiter' : '/auth/recruiter-onboarding');
           } else {
-            context.go('/seeker/profile');
+            context.go('/seeker');
           }
         }
       }
     } on AuthException catch (e) {
       if (mounted) {
         if (e.message.toLowerCase().contains('not confirmed')) {
-          setState(() => _awaitingOtp = true);
+          setState(() => _awaitingEmailConfirm = true);
         }
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: NaukriColors.rose),
+          SnackBar(content: Text(SecurityValidators.friendlyAuthError(e.message)), backgroundColor: NaukriColors.rose),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Authentication failed: $e'), backgroundColor: NaukriColors.rose),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _verifyEmailOtp() async {
-    if (_otpCtrl.text.trim().length < 6) return;
-    setState(() => _loading = true);
-    try {
-      await ref.read(supabaseClientProvider).auth.verifyOTP(
-            type: OtpType.signup,
-            email: _emailCtrl.text.trim(),
-            token: _otpCtrl.text.trim(),
-          );
-      await ref.read(authControllerProvider.notifier).reloadSession();
-      if (mounted) {
-        context.go(_roleIntent == 'recruiter' ? '/auth/recruiter-onboarding' : '/auth/seeker-onboarding');
-      }
-    } on AuthException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: NaukriColors.rose),
+          SnackBar(content: Text(SecurityValidators.friendlyAuthError(e)), backgroundColor: NaukriColors.rose),
         );
       }
     } finally {
@@ -153,30 +145,7 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
     } on AuthException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: NaukriColors.rose),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _resendConfirmation() async {
-    setState(() => _loading = true);
-    try {
-      await ref.read(supabaseClientProvider).auth.resend(
-            type: OtpType.signup,
-            email: _emailCtrl.text.trim(),
-          );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Confirmation link / code re-sent! Check Inbox & Spam.')),
-        );
-      }
-    } on AuthException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message), backgroundColor: NaukriColors.rose),
+          SnackBar(content: Text(SecurityValidators.friendlyAuthError(e.message)), backgroundColor: NaukriColors.rose),
         );
       }
     } finally {
@@ -220,7 +189,40 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
                       Expanded(flex: 6, child: _buildAuthCard()),
                     ],
                   )
-                : _buildAuthCard(),
+                : Column(
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(20),
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [NaukriColors.heroNavyDark, NaukriColors.heroBlueMid, NaukriColors.primaryBlue],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const NaukriBrandLogo(portalLabel: 'Dream • Apply • Grow', compact: true, onDark: true),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Your Next Career Move Starts Here!',
+                              style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Colors.white),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Verified Employers · Instant Apply · Anti-Ghost Hiring Pulse',
+                              style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.88)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _buildAuthCard(),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -228,7 +230,7 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
   }
 
   Widget _buildAuthCard() {
-    if (_awaitingOtp) {
+    if (_awaitingEmailConfirm) {
       return Card(
         child: Padding(
           padding: const EdgeInsets.all(28),
@@ -237,15 +239,16 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
             children: [
               const Icon(LucideIcons.mailCheck, size: 36, color: NaukriColors.primaryBlue),
               const SizedBox(height: 12),
-              Text('Verify your email', style: Theme.of(context).textTheme.headlineSmall),
+              Text('Confirm your email', style: Theme.of(context).textTheme.headlineSmall),
               const SizedBox(height: 6),
               Text(
-                'Check ${_emailCtrl.text.trim()} (Inbox & Spam). Click the confirmation link inside the email, OR enter a 6-digit OTP code if provided:',
+                'Check ${_emailCtrl.text.trim()} (Inbox & Spam) and click the confirmation link inside the email. Once confirmed, click below to continue:',
                 style: const TextStyle(color: NaukriColors.slateText),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
+                height: 48,
                 child: FilledButton.icon(
                   onPressed: _loading ? null : _signInAfterLinkConfirm,
                   style: FilledButton.styleFrom(backgroundColor: NaukriColors.emerald),
@@ -253,35 +256,10 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
                   label: Text(_loading ? 'Checking...' : 'I Clicked Confirmation Link · Continue'),
                 ),
               ),
-              const SizedBox(height: 16),
-              const Divider(),
               const SizedBox(height: 12),
-              TextField(
-                controller: _otpCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Or 6-Digit OTP Code (Optional)', prefixIcon: Icon(LucideIcons.lock)),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: _loading ? null : _verifyEmailOtp,
-                  child: const Text('Verify OTP Code'),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                children: [
-                  TextButton(
-                    onPressed: _loading ? null : _resendConfirmation,
-                    child: const Text('Resend Confirmation Email'),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(() => _awaitingOtp = false),
-                    child: const Text('Back to Sign In / Register'),
-                  ),
-                ],
+              TextButton(
+                onPressed: () => setState(() => _awaitingEmailConfirm = false),
+                child: const Text('Back to Sign In / Register'),
               ),
             ],
           ),
@@ -301,6 +279,37 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (widget.blockedNotice == 'suspended') ...[
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: NaukriColors.roseTint,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: NaukriColors.hairline),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Account Suspended / Restricted',
+                          style: TextStyle(fontWeight: FontWeight.w800, color: NaukriColors.rose),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Access to portal actions has been locked by Trust & Governance Ops.',
+                          style: TextStyle(fontSize: 12.5, color: NaukriColors.navyInk),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton(
+                          onPressed: () => ref.read(authControllerProvider.notifier).signOut(),
+                          child: const Text('Sign Out Session'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 SizedBox(
                   width: double.infinity,
                   child: SegmentedButton<bool>(
@@ -395,7 +404,7 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
                   hintText: 'name@company.com',
                   prefixIcon: Icon(LucideIcons.mail, size: 18),
                 ),
-                validator: (v) => (v == null || !v.contains('@')) ? 'Enter a valid email' : null,
+                validator: (v) => SecurityValidators.isValidEmailFormat(v) ? null : 'Enter a valid email address',
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -404,7 +413,7 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
                 onFieldSubmitted: (_) => _submit(),
                 decoration: InputDecoration(
                   labelText: 'Password',
-                  hintText: 'Minimum 6 characters',
+                  hintText: _isRegister ? 'Min 8 chars (A-Z, a-z, 0-9)' : 'Enter password',
                   prefixIcon: const Icon(LucideIcons.lock, size: 18),
                   suffixIcon: IconButton(
                     tooltip: _obscure ? 'Show password' : 'Hide password',
@@ -419,7 +428,12 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
                     ),
                   ),
                 ),
-                validator: (v) => (v == null || v.length < 6) ? 'Minimum 6 characters required' : null,
+                validator: (v) {
+                  if (_isRegister) {
+                    return SecurityValidators.validateRegistrationPassword(v);
+                  }
+                  return (v == null || v.length < 6) ? 'Minimum 6 characters required' : null;
+                },
               ),
               const SizedBox(height: 20),
               SizedBox(
@@ -529,20 +543,32 @@ class _NaukriValuePanel extends StatelessWidget {
       (LucideIcons.radar, 'Resdex Boolean + RMS ATS', 'Complete recruiter sourcing, 3-slot scheduling, scorecards, and QR drives.'),
     ];
 
-    return Card(
-      color: NaukriColors.primaryBlueTint.withValues(alpha: 0.55),
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [NaukriColors.heroNavyDark, NaukriColors.heroBlueMid, NaukriColors.primaryBlue],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(28),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const NaukriBrandLogo(portalLabel: 'CAREER & HIRING OS'),
+            const NaukriBrandLogo(portalLabel: 'Dream • Apply • Grow', onDark: true),
             const SizedBox(height: 20),
             Text(
-              'Find your next career breakthrough — faster & transparent.',
-              style: Theme.of(context).textTheme.headlineSmall,
+              'Your Next Career Move Starts Here!',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w800),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 6),
+            Text(
+              'Find Genuine Jobs, Walk-in Interviews & Verified Employers',
+              style: TextStyle(fontSize: 13.5, color: Colors.white.withValues(alpha: 0.88)),
+            ),
+            const SizedBox(height: 22),
             ...bullets.map((b) => Padding(
                   padding: const EdgeInsets.only(bottom: 16),
                   child: Row(
@@ -550,17 +576,17 @@ class _NaukriValuePanel extends StatelessWidget {
                     children: [
                       CircleAvatar(
                         radius: 18,
-                        backgroundColor: Colors.white,
-                        child: Icon(b.$1, size: 18, color: NaukriColors.primaryBlue),
+                        backgroundColor: Colors.white.withValues(alpha: 0.16),
+                        child: Icon(b.$1, size: 18, color: Colors.white),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(b.$2, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: NaukriColors.navyInk)),
+                            Text(b.$2, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Colors.white)),
                             const SizedBox(height: 2),
-                            Text(b.$3, style: const TextStyle(fontSize: 12.5, color: NaukriColors.slateText)),
+                            Text(b.$3, style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: 0.85))),
                           ],
                         ),
                       ),

@@ -14,9 +14,16 @@ import '../../../shared/widgets/naukri_widgets.dart';
 import '../../../shared/widgets/social_feed_widgets.dart';
 import '../providers/seeker_providers.dart';
 
-class SeekerApplicationsPage extends ConsumerWidget {
-  const SeekerApplicationsPage({super.key});
+class SeekerApplicationsPage extends ConsumerStatefulWidget {
+  const SeekerApplicationsPage({super.key, this.initialTabIndex = 0});
 
+  final int initialTabIndex;
+
+  @override
+  ConsumerState<SeekerApplicationsPage> createState() => _SeekerApplicationsPageState();
+}
+
+class _SeekerApplicationsPageState extends ConsumerState<SeekerApplicationsPage> with SingleTickerProviderStateMixin {
   static const _stages = [
     'applied',
     'viewed',
@@ -27,40 +34,69 @@ class SeekerApplicationsPage extends ConsumerWidget {
     'hired',
   ];
 
+  late final TabController _tabCtrl;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void initState() {
+    super.initState();
+    _tabCtrl = TabController(
+      length: 5,
+      vsync: this,
+      initialIndex: widget.initialTabIndex.clamp(0, 4),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant SeekerApplicationsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTabIndex != widget.initialTabIndex) {
+      final target = widget.initialTabIndex.clamp(0, 4);
+      if (_tabCtrl.index != target) _tabCtrl.animateTo(target);
+    }
+  }
+
+  @override
+  void dispose() {
+    _tabCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
     if (!auth.isSignedIn) {
       return Center(child: FilledButton(onPressed: () => context.go('/auth'), child: const Text('Login to Track Applications')));
     }
 
     final appsAsync = ref.watch(seekerApplicationsProvider);
+    final savedCount = ref.watch(seekerSavedJobsProvider).value?.length ?? 0;
+    final appsCount = appsAsync.value?.length ?? 0;
     final useScrollableTabs = Breakpoints.isMobile(context) || MediaQuery.textScalerOf(context).scale(1) > 1.25;
 
-    return DefaultTabController(
-      length: 5,
-      child: Column(
-        children: [
-          Material(
-            color: NaukriColors.card,
-            child: TabBar(
-              isScrollable: useScrollableTabs,
-              tabAlignment: useScrollableTabs ? TabAlignment.start : TabAlignment.fill,
-              labelPadding: EdgeInsets.symmetric(horizontal: useScrollableTabs ? 14 : 6),
-              labelColor: NaukriColors.primaryBlue,
-              unselectedLabelColor: NaukriColors.slateText,
-              tabs: const [
-                Tab(text: 'Applied Jobs'),
-                Tab(text: 'Saved'),
-                Tab(text: 'Alerts'),
-                Tab(text: 'Interviews'),
-                Tab(text: 'Offers'),
-              ],
-            ),
+    return Column(
+      children: [
+        Material(
+          color: NaukriColors.card,
+          child: TabBar(
+            controller: _tabCtrl,
+            isScrollable: useScrollableTabs,
+            tabAlignment: useScrollableTabs ? TabAlignment.start : TabAlignment.fill,
+            labelPadding: EdgeInsets.symmetric(horizontal: useScrollableTabs ? 14 : 6),
+            labelColor: NaukriColors.primaryBlue,
+            unselectedLabelColor: NaukriColors.slateText,
+            tabs: [
+              Tab(text: appsCount > 0 ? 'Applied ($appsCount)' : 'Applied Jobs'),
+              Tab(text: savedCount > 0 ? 'Saved ($savedCount)' : 'Saved'),
+              const Tab(text: 'Alerts'),
+              const Tab(text: 'Interviews'),
+              const Tab(text: 'Offers'),
+            ],
           ),
-          Expanded(
-            child: TabBarView(
-              children: [
+        ),
+        Expanded(
+          child: TabBarView(
+            controller: _tabCtrl,
+            children: [
                 // Tab 1: Applications 6-stage Tracker
                 appsAsync.when(
                   loading: () => const NaukriListSkeleton(),
@@ -175,8 +211,21 @@ class SeekerApplicationsPage extends ConsumerWidget {
                                     if (a.stage != 'withdrawn' && a.stage != 'hired')
                                       TextButton(
                                         onPressed: () async {
+                                          final ok = await showNaukriConfirmDialog(
+                                            context,
+                                            title: 'Withdraw Application?',
+                                            message: 'Withdraw your application for "${a.jobTitle}" at ${a.companyName}? This cannot be undone and the hiring team will see the withdrawal.',
+                                            confirmLabel: 'Withdraw Application',
+                                            destructive: true,
+                                          );
+                                          if (!ok) return;
                                           await ref.read(seekerRepositoryProvider).withdrawApplication(a.id);
                                           ref.invalidate(seekerApplicationsProvider);
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(content: Text('Application withdrawn for ${a.jobTitle}.')),
+                                            );
+                                          }
                                         },
                                         child: const Text('Withdraw', style: TextStyle(color: NaukriColors.rose)),
                                       ),
@@ -210,8 +259,7 @@ class SeekerApplicationsPage extends ConsumerWidget {
             ),
           ),
         ],
-      ),
-    );
+      );
   }
 }
 
@@ -268,6 +316,15 @@ class _SeekerSavedJobsTab extends ConsumerWidget {
                         IconButton(
                           tooltip: 'Remove from Saved',
                           onPressed: () async {
+                            final ok = await showNaukriConfirmDialog(
+                              context,
+                              title: 'Remove Saved Job?',
+                              message: 'Remove "${job.title}" at ${job.companyName} from your Saved Jobs list?',
+                              confirmLabel: 'Remove',
+                              destructive: true,
+                              icon: LucideIcons.bookmarkMinus,
+                            );
+                            if (!ok) return;
                             await ref.read(seekerRepositoryProvider).toggleSaveJob(job.id, true);
                             ref.invalidate(seekerSavedJobsProvider);
                           },
@@ -400,6 +457,15 @@ class _SeekerSavedAlertsTab extends ConsumerWidget {
                         if (id != null)
                           OutlinedButton.icon(
                             onPressed: () async {
+                              final ok = await showNaukriConfirmDialog(
+                                context,
+                                title: 'Delete Job Alert?',
+                                message: 'Delete saved job alert "${alert['name'] ?? 'Alert'}"? You will no longer see saved search shortcuts for it.',
+                                confirmLabel: 'Delete Alert',
+                                destructive: true,
+                                icon: LucideIcons.trash2,
+                              );
+                              if (!ok) return;
                               await ref.read(seekerRepositoryProvider).deleteSavedAlert(id);
                               ref.invalidate(seekerSavedAlertsProvider);
                             },
@@ -552,6 +618,14 @@ class _SeekerOffersTab extends ConsumerWidget {
                         if (o['status'] == 'released') ...[
                           OutlinedButton(
                             onPressed: () async {
+                              final ok = await showNaukriConfirmDialog(
+                                context,
+                                title: 'Decline Official Offer?',
+                                message: 'Decline the official offer for "${o['role_title']}" from $orgName? This updates the employer directly.',
+                                confirmLabel: 'Decline Offer',
+                                destructive: true,
+                              );
+                              if (!ok) return;
                               await ref.read(seekerRepositoryProvider).respondToJobOffer((o['id'] as num).toInt(), 'declined', 'Declined by candidate');
                               ref.invalidate(seekerJobOffersProvider);
                               ref.invalidate(seekerApplicationsProvider);
@@ -561,6 +635,13 @@ class _SeekerOffersTab extends ConsumerWidget {
                           FilledButton(
                             style: FilledButton.styleFrom(backgroundColor: NaukriColors.emerald),
                             onPressed: () async {
+                              final ok = await showNaukriConfirmDialog(
+                                context,
+                                title: 'Accept Official Offer?',
+                                message: 'Confirm accepting the offer for "${o['role_title']}" from $orgName?',
+                                confirmLabel: 'Accept Offer',
+                              );
+                              if (!ok) return;
                               await ref.read(seekerRepositoryProvider).respondToJobOffer((o['id'] as num).toInt(), 'accepted', 'Offer accepted!');
                               ref.invalidate(seekerJobOffersProvider);
                               ref.invalidate(seekerApplicationsProvider);
@@ -1034,6 +1115,14 @@ class _FollowingFeedTabState extends ConsumerState<_FollowingFeedTab> {
                           label: Text(o.name),
                           onPressed: () => context.go('/seeker/companies?orgId=${o.id}'),
                           onDeleted: () async {
+                            final ok = await showNaukriConfirmDialog(
+                              context,
+                              title: 'Unfollow Company?',
+                              message: 'Unfollow ${o.name}? You will stop seeing their updates in Following Feed.',
+                              confirmLabel: 'Unfollow',
+                              destructive: true,
+                            );
+                            if (!ok) return;
                             await ref.read(seekerRepositoryProvider).toggleFollowOrg(o.id, true);
                             ref.invalidate(seekerFollowingFeedProvider);
                             ref.invalidate(seekerProfileBundleProvider);
@@ -1044,6 +1133,14 @@ class _FollowingFeedTabState extends ConsumerState<_FollowingFeedTab> {
                           label: Text('${r.displayName} · ${r.orgName}'),
                           onPressed: () => showRecruiterVCardSheet(context, ref, r.userId),
                           onDeleted: () async {
+                            final ok = await showNaukriConfirmDialog(
+                              context,
+                              title: 'Unfollow Recruiter?',
+                              message: 'Unfollow ${r.displayName} (${r.orgName})?',
+                              confirmLabel: 'Unfollow',
+                              destructive: true,
+                            );
+                            if (!ok) return;
                             await ref.read(seekerRepositoryProvider).toggleFollowRecruiter(r.userId, true);
                             ref.invalidate(seekerFollowingFeedProvider);
                             ref.invalidate(seekerPublicRecruitersProvider);

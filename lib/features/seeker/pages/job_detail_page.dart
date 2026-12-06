@@ -1,11 +1,13 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
+import '../../../core/security/security_validators.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/models/job_models.dart';
 import '../../../shared/widgets/naukri_pickers.dart';
@@ -23,6 +25,7 @@ class JobDetailPage extends ConsumerStatefulWidget {
 }
 
 class _JobDetailPageState extends ConsumerState<JobDetailPage> {
+  final GlobalKey<JobDetailPanelState> _panelKey = GlobalKey<JobDetailPanelState>();
   JobPosting? _job;
   bool _loading = true;
 
@@ -61,51 +64,180 @@ class _JobDetailPageState extends ConsumerState<JobDetailPage> {
     }
   }
 
+  void _goBack() {
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      context.go('/seeker/search');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isMobile = Breakpoints.of(context) == ScreenTier.mobile;
+
     if (_loading && _job == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (_job == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Job Not Found')),
-        body: const Center(child: Text('This job posting is unavailable or closed.')),
+        backgroundColor: NaukriColors.canvas,
+        appBar: isMobile
+            ? AppBar(
+                leading: IconButton(
+                  tooltip: 'Back',
+                  icon: const Icon(LucideIcons.arrowLeft, size: 20),
+                  onPressed: _goBack,
+                ),
+                title: const Text('Job Not Found'),
+              )
+            : null,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('This job posting is unavailable or closed.'),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _goBack,
+                icon: const Icon(LucideIcons.arrowLeft, size: 16),
+                label: const Text('Back to Jobs'),
+              ),
+            ],
+          ),
+        ),
       );
     }
+
+    final job = _job!;
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () {
-            if (Navigator.of(context).canPop()) {
-              Navigator.of(context).pop();
-            } else {
-              context.go('/seeker/search');
-            }
-          },
-        ),
-        title: Text(_job!.companyName),
-        actions: [
-          IconButton(
-            tooltip: 'Share Job',
-            onPressed: () => SharePlus.instance.share(ShareParams(text: '${_job!.title} at ${_job!.companyName} on Naukri Next')),
-            icon: const Icon(LucideIcons.externalLink, size: 19),
-          ),
-        ],
-      ),
+      backgroundColor: NaukriColors.canvas,
+      appBar: isMobile
+          ? AppBar(
+              backgroundColor: NaukriColors.card,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              leading: IconButton(
+                tooltip: 'Back',
+                icon: const Icon(LucideIcons.arrowLeft, size: 20, color: NaukriColors.navyInk),
+                onPressed: _goBack,
+              ),
+              titleSpacing: 4,
+              title: Text(
+                job.companyName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: NaukriColors.navyInk),
+              ),
+              actions: [
+                IconButton(
+                  tooltip: job.isSaved ? 'Saved' : 'Save Job',
+                  onPressed: () => _panelKey.currentState?.toggleSaveJob(),
+                  icon: Icon(
+                    job.isSaved ? Icons.bookmark_rounded : LucideIcons.bookmark,
+                    size: 20,
+                    color: job.isSaved ? NaukriColors.primaryBlue : NaukriColors.slateText,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Share Job',
+                  onPressed: () => SharePlus.instance.share(ShareParams(text: '${job.title} at ${job.companyName} on Naukri Next')),
+                  icon: const Icon(LucideIcons.share2, size: 19, color: NaukriColors.slateText),
+                ),
+              ],
+              bottom: const PreferredSize(
+                preferredSize: Size.fromHeight(1),
+                child: Divider(height: 1, color: NaukriColors.hairline),
+              ),
+            )
+          : null,
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(isMobile ? 12 : 16, isMobile ? 12 : 16, isMobile ? 12 : 16, 24),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 880),
-            child: JobDetailPanel(
-              job: _job!,
-              onJobUpdated: (updated) => setState(() => _job = updated),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (!isMobile) ...[
+                  Row(
+                    children: [
+                      TextButton.icon(
+                        onPressed: _goBack,
+                        icon: const Icon(LucideIcons.arrowLeft, size: 16),
+                        label: const Text('Back to Jobs'),
+                      ),
+                      const Spacer(),
+                      OutlinedButton.icon(
+                        onPressed: () => SharePlus.instance.share(ShareParams(text: '${job.title} at ${job.companyName} on Naukri Next')),
+                        icon: const Icon(LucideIcons.share2, size: 15),
+                        label: const Text('Share Job'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                JobDetailPanel(
+                  key: _panelKey,
+                  job: job,
+                  showPrimaryActionsInPanel: !isMobile,
+                  onJobUpdated: (updated) => setState(() => _job = updated),
+                ),
+              ],
             ),
           ),
         ),
       ),
+      bottomNavigationBar: isMobile
+          ? Container(
+              decoration: const BoxDecoration(
+                color: NaukriColors.card,
+                border: Border(top: BorderSide(color: NaukriColors.hairline)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                  child: Row(
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => _panelKey.currentState?.toggleSaveJob(),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          side: BorderSide(color: job.isSaved ? NaukriColors.primaryBlue : NaukriColors.hairline),
+                          foregroundColor: job.isSaved ? NaukriColors.primaryBlue : NaukriColors.navyInk,
+                        ),
+                        icon: Icon(job.isSaved ? Icons.bookmark_rounded : LucideIcons.bookmark, size: 17),
+                        label: Text(job.isSaved ? 'Saved' : 'Save'),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: job.hasApplied
+                            ? FilledButton.icon(
+                                onPressed: () => context.go('/seeker/applications'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: NaukriColors.emerald,
+                                  padding: const EdgeInsets.symmetric(vertical: 13),
+                                ),
+                                icon: const Icon(LucideIcons.circleCheck, size: 17),
+                                label: const Text('Applied · Track Status', style: TextStyle(fontWeight: FontWeight.w700)),
+                              )
+                            : FilledButton.icon(
+                                onPressed: () => _panelKey.currentState?.openApplyDialog(),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: NaukriColors.primaryBlue,
+                                  padding: const EdgeInsets.symmetric(vertical: 13),
+                                ),
+                                icon: const Icon(LucideIcons.send, size: 17),
+                                label: const Text('Apply Now', style: TextStyle(fontWeight: FontWeight.w700)),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          : null,
     );
   }
 }
@@ -116,16 +248,18 @@ class JobDetailPanel extends ConsumerStatefulWidget {
     super.key,
     required this.job,
     this.onJobUpdated,
+    this.showPrimaryActionsInPanel = true,
   });
 
   final JobPosting job;
   final void Function(JobPosting updated)? onJobUpdated;
+  final bool showPrimaryActionsInPanel;
 
   @override
-  ConsumerState<JobDetailPanel> createState() => _JobDetailPanelState();
+  ConsumerState<JobDetailPanel> createState() => JobDetailPanelState();
 }
 
-class _JobDetailPanelState extends ConsumerState<JobDetailPanel> {
+class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
   Map<String, dynamic>? _atsResult;
   bool _analyzingAts = false;
   bool _isFollowingOrg = false;
@@ -188,6 +322,32 @@ class _JobDetailPanelState extends ConsumerState<JobDetailPanel> {
       }
     } finally {
       if (mounted) setState(() => _analyzingAts = false);
+    }
+  }
+
+  Future<void> openApplyDialog() => _openApplyDialog();
+
+  Future<void> toggleSaveJob() async {
+    final j = widget.job;
+    try {
+      final next = await ref.read(seekerRepositoryProvider).toggleSaveJob(j.id, j.isSaved);
+      widget.onJobUpdated?.call(j.copyWith(isSaved: next));
+      ref.invalidate(seekerSavedJobsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(next ? 'Saved "${j.title}" to Saved Jobs.' : 'Removed "${j.title}" from Saved Jobs.'),
+            action: next
+                ? SnackBarAction(
+                    label: 'View Saved',
+                    onPressed: () => context.go('/seeker/applications?tab=1'),
+                  )
+                : null,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
   }
 
@@ -472,39 +632,96 @@ class _JobDetailPanelState extends ConsumerState<JobDetailPanel> {
   @override
   Widget build(BuildContext context) {
     final j = widget.job;
-    return Card(
+    final isMobile = Breakpoints.of(context) == ScreenTier.mobile;
+    return Container(
+      decoration: BoxDecoration(
+        color: NaukriColors.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: NaukriColors.hairline),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(22),
+        padding: EdgeInsets.all(isMobile ? 16 : 22),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Title & Trust Header
+            // Title, Company Logo & Trust Header
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: NaukriColors.primaryBlueTint,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: NaukriColors.hairline),
+                  ),
+                  alignment: Alignment.center,
+                  clipBehavior: Clip.antiAlias,
+                  child: (j.companyLogoUrl != null && j.companyLogoUrl!.isNotEmpty)
+                      ? CachedNetworkImage(
+                          imageUrl: j.companyLogoUrl!,
+                          width: 48,
+                          height: 48,
+                          fit: BoxFit.cover,
+                          errorWidget: (_, _, _) => Text(
+                            j.companyName.isNotEmpty ? j.companyName[0].toUpperCase() : 'N',
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue),
+                          ),
+                        )
+                      : Text(
+                          j.companyName.isNotEmpty ? j.companyName[0].toUpperCase() : 'N',
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue),
+                        ),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(j.title, style: Theme.of(context).textTheme.headlineSmall),
-                      const SizedBox(height: 6),
+                      Text(
+                        j.title,
+                        style: TextStyle(
+                          fontSize: isMobile ? 18 : 21,
+                          fontWeight: FontWeight.w800,
+                          color: NaukriColors.navyInk,
+                          height: 1.25,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
                       Wrap(
                         spacing: 8,
+                        runSpacing: 5,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           InkWell(
                             onTap: () => context.go('/seeker/companies?orgId=${j.organizationId}'),
                             child: Text(
                               j.companyName,
-                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: NaukriColors.primaryBlue),
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: NaukriColors.primaryBlue),
                             ),
                           ),
                           if (j.isVerifiedOrg)
-                            const Chip(
-                              avatar: Icon(LucideIcons.shieldCheck, size: 14, color: NaukriColors.emerald),
-                              label: Text('KYC Verified · Zero Fee', style: TextStyle(fontSize: 11, color: NaukriColors.emerald, fontWeight: FontWeight.w700)),
-                              backgroundColor: NaukriColors.emeraldTint,
-                              visualDensity: VisualDensity.compact,
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: NaukriColors.emeraldTint,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(LucideIcons.shieldCheck, size: 12, color: NaukriColors.emerald),
+                                  SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      'KYC Verified · Zero Fee',
+                                      softWrap: true,
+                                      style: TextStyle(fontSize: 11, color: NaukriColors.emerald, fontWeight: FontWeight.w700),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           if (j.companyRating > 0)
                             Row(
@@ -512,7 +729,10 @@ class _JobDetailPanelState extends ConsumerState<JobDetailPanel> {
                               children: [
                                 const Icon(Icons.star_rounded, size: 16, color: Color(0xFFF59E0B)),
                                 Flexible(
-                                  child: Text(' ${j.companyRating.toStringAsFixed(1)} (${j.companyReviewsCount} reviews)', style: const TextStyle(fontSize: 12.5)),
+                                  child: Text(
+                                    ' ${j.companyRating.toStringAsFixed(1)} (${j.companyReviewsCount} reviews)',
+                                    style: const TextStyle(fontSize: 12.5, color: NaukriColors.slateText),
+                                  ),
                                 ),
                               ],
                             ),
@@ -523,80 +743,86 @@ class _JobDetailPanelState extends ConsumerState<JobDetailPanel> {
                 ),
                 IconButton(
                   tooltip: 'Report Fraud / Ghost Job',
+                  visualDensity: VisualDensity.compact,
                   onPressed: _openFraudReportDialog,
                   icon: const Icon(LucideIcons.flag, size: 18, color: NaukriColors.mutedText),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
 
-            // Highlights Box (Clean Soft Surface without inner border clutter)
+            // Highlights Grid (Symmetric 2-col Mobile / 3-col Desktop)
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(color: const Color(0xFFF7F9FC), borderRadius: BorderRadius.circular(14)),
-              child: Wrap(
-                spacing: 22,
-                runSpacing: 14,
-                children: [
-                  _DetailHighlight(LucideIcons.briefcase, 'Experience', NaukriFormatters.formatExperienceMonths(j.expMinMonths, j.expMaxMonths)),
-                  _DetailHighlight(LucideIcons.indianRupee, 'Compensation', NaukriFormatters.formatSalaryRange(minAmount: j.salaryMin, maxAmount: j.salaryMax, currency: j.salaryCurrency, hideSalary: j.hideSalary)),
-                  _DetailHighlight(LucideIcons.mapPin, 'Location', '${j.cityNames.join(", ")} (${j.workMode.toUpperCase()})'),
-                  _DetailHighlight(LucideIcons.users, 'Openings / Applies', '${j.openingsCount} Pos · ${j.applicantsCount} Applicants'),
-                  _DetailHighlight(LucideIcons.clock, 'Notice / Employment', 'Max ${j.noticePeriodMaxDays}d Notice${j.buyoutSupported ? " · Buyout OK" : ""} · ${j.employmentType.replaceAll('_', ' ').toUpperCase()}'),
-                  _DetailHighlight(LucideIcons.activity, 'Hiring Pulse', 'Avg reply ${j.avgResponseHours.round()}h (${j.responseRatePct.round()}% rate)'),
-                ],
+              padding: EdgeInsets.all(isMobile ? 14 : 18),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF7F9FC),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: NaukriColors.hairline),
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final cols = constraints.maxWidth >= 560 ? 3 : 2;
+                  const gap = 12.0;
+                  final itemW = (constraints.maxWidth - (gap * (cols - 1))) / cols;
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: 12,
+                    children: [
+                      SizedBox(width: itemW, child: _DetailHighlight(LucideIcons.briefcase, 'Experience', NaukriFormatters.formatExperienceMonths(j.expMinMonths, j.expMaxMonths))),
+                      SizedBox(width: itemW, child: _DetailHighlight(LucideIcons.indianRupee, 'Compensation', NaukriFormatters.formatSalaryRange(minAmount: j.salaryMin, maxAmount: j.salaryMax, currency: j.salaryCurrency, hideSalary: j.hideSalary))),
+                      SizedBox(width: itemW, child: _DetailHighlight(LucideIcons.mapPin, 'Location', '${j.cityNames.isEmpty ? "Remote" : j.cityNames.join(", ")} (${j.workMode.toUpperCase()})')),
+                      SizedBox(width: itemW, child: _DetailHighlight(LucideIcons.users, 'Openings / Applies', '${j.openingsCount} Pos · ${j.applicantsCount} Applicants')),
+                      SizedBox(width: itemW, child: _DetailHighlight(LucideIcons.clock, 'Notice / Type', 'Max ${j.noticePeriodMaxDays}d${j.buyoutSupported ? " · Buyout OK" : ""} · ${j.employmentType.replaceAll('_', ' ').toUpperCase()}')),
+                      SizedBox(width: itemW, child: _DetailHighlight(LucideIcons.activity, 'Hiring Pulse', 'Avg ${j.avgResponseHours.round()}h (${j.responseRatePct.round()}% reply)')),
+                    ],
+                  );
+                },
               ),
             ),
             const SizedBox(height: 16),
 
-            // Primary Action Row
+            // Primary / Secondary Action Row (sticky bar handles Apply/Save when mounted on mobile JobDetailPage)
             Wrap(
-              spacing: 10,
-              runSpacing: 10,
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                j.hasApplied
-                    ? FilledButton.icon(
-                        onPressed: () => context.go('/seeker/applications'),
-                        style: FilledButton.styleFrom(backgroundColor: NaukriColors.emerald),
-                        icon: const Icon(LucideIcons.circleCheck, size: 16),
-                        label: const Text('Applied · Track Status'),
-                      )
-                    : FilledButton.icon(
-                        onPressed: _openApplyDialog,
-                        icon: const Icon(LucideIcons.send, size: 16),
-                        label: const Text('Apply Now'),
-                      ),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    try {
-                      final next = await ref.read(seekerRepositoryProvider).toggleSaveJob(j.id, j.isSaved);
-                      widget.onJobUpdated?.call(j.copyWith(isSaved: next));
-                      ref.invalidate(seekerSavedJobsProvider);
-                    } catch (e) {
-                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-                    }
-                  },
-                  icon: Icon(j.isSaved ? Icons.bookmark_rounded : LucideIcons.bookmark, size: 16),
-                  label: Text(j.isSaved ? 'Saved' : 'Save Job'),
-                ),
+                if (widget.showPrimaryActionsInPanel) ...[
+                  j.hasApplied
+                      ? FilledButton.icon(
+                          onPressed: () => context.go('/seeker/applications'),
+                          style: FilledButton.styleFrom(backgroundColor: NaukriColors.emerald),
+                          icon: const Icon(LucideIcons.circleCheck, size: 16),
+                          label: const Text('Applied · Track Status'),
+                        )
+                      : FilledButton.icon(
+                          onPressed: _openApplyDialog,
+                          icon: const Icon(LucideIcons.send, size: 16),
+                          label: const Text('Apply Now'),
+                        ),
+                  OutlinedButton.icon(
+                    onPressed: toggleSaveJob,
+                    icon: Icon(j.isSaved ? Icons.bookmark_rounded : LucideIcons.bookmark, size: 16),
+                    label: Text(j.isSaved ? 'Saved' : 'Save Job'),
+                  ),
+                ],
                 OutlinedButton.icon(
                   onPressed: _analyzingAts ? null : _runAtsMatch,
-                  icon: const Icon(LucideIcons.sparkles, size: 16),
+                  style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                  icon: const Icon(LucideIcons.sparkles, size: 15),
                   label: Text(_analyzingAts ? 'Scoring...' : 'AI ATS Resume Diff'),
                 ),
                 if (j.postedBy != null)
                   OutlinedButton.icon(
                     onPressed: _openRecruiterConnectModal,
-                    icon: const Icon(LucideIcons.messageSquare, size: 16),
+                    style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                    icon: const Icon(LucideIcons.messageSquare, size: 15),
                     label: const Text('Connect Recruiter'),
                   ),
                 if (j.externalApplyUrl != null && j.externalApplyUrl!.trim().isNotEmpty)
                   OutlinedButton.icon(
-                    onPressed: () {
-                      final uri = Uri.tryParse(j.externalApplyUrl!.trim());
-                      if (uri != null) launchUrl(uri, mode: LaunchMode.externalApplication);
-                    },
+                    onPressed: () => SecurityValidators.launchSafeUrl(context, j.externalApplyUrl),
+                    style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
                     icon: const Icon(LucideIcons.externalLink, size: 15),
                     label: const Text('Company Career Site'),
                   ),
@@ -683,14 +909,32 @@ class _JobDetailPanelState extends ConsumerState<JobDetailPanel> {
             const Text('Key Skills Required', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: NaukriColors.navyInk)),
             const SizedBox(height: 8),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: 6,
+              runSpacing: 6,
               children: [
-                ...j.mustHaveSkills.map((s) => Chip(
-                      label: Text('★ $s (Must-Have)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: NaukriColors.primaryBlue)),
-                      backgroundColor: NaukriColors.primaryBlueTint,
-                    )),
-                ...j.goodToHaveSkills.map((s) => Chip(label: Text(s, style: const TextStyle(fontSize: 12)))),
+                ...j.mustHaveSkills.map(
+                  (s) => Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: NaukriColors.primaryBlueTint,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '★ $s',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: NaukriColors.primaryBlue),
+                    ),
+                  ),
+                ),
+                ...j.goodToHaveSkills.map(
+                  (s) => Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: NaukriColors.surfaceSoft,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(s, style: const TextStyle(fontSize: 12, color: NaukriColors.slateText)),
+                  ),
+                ),
               ],
             ),
 
@@ -699,9 +943,20 @@ class _JobDetailPanelState extends ConsumerState<JobDetailPanel> {
               const Text('Education Qualifications', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: NaukriColors.navyInk)),
               const SizedBox(height: 8),
               Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: j.educationReqs.map((ed) => Chip(label: Text(ed, style: const TextStyle(fontSize: 12)))).toList(),
+                spacing: 6,
+                runSpacing: 6,
+                children: j.educationReqs
+                    .map(
+                      (ed) => Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: NaukriColors.surfaceSoft,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(ed, style: const TextStyle(fontSize: 12, color: NaukriColors.navyInk)),
+                      ),
+                    )
+                    .toList(),
               ),
             ],
 
@@ -868,8 +1123,12 @@ class _DetailHighlight extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 16, color: NaukriColors.primaryBlue),
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 15, color: NaukriColors.primaryBlue),
+        ),
         const SizedBox(width: 8),
         Flexible(
           child: Column(

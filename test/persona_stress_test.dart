@@ -16,9 +16,11 @@ import 'package:naukrinext/features/recruiter/data/recruiter_repository.dart';
 import 'package:naukrinext/features/recruiter/pages/post_job_page.dart';
 import 'package:naukrinext/features/recruiter/pages/recruiter_ats_page.dart';
 import 'package:naukrinext/features/recruiter/pages/recruiter_dashboard_page.dart';
+import 'package:naukrinext/features/recruiter/pages/recruiter_inbox_offers_page.dart';
 import 'package:naukrinext/features/recruiter/pages/recruiter_ops_pages.dart';
 import 'package:naukrinext/features/recruiter/pages/resdex_search_page.dart';
 import 'package:naukrinext/features/recruiter/providers/recruiter_providers.dart';
+import 'package:naukrinext/features/recruiter/widgets/recruiter_dashboard_shell.dart';
 import 'package:naukrinext/features/seeker/data/seeker_repository.dart';
 import 'package:naukrinext/features/seeker/pages/job_detail_page.dart';
 import 'package:naukrinext/features/seeker/pages/job_search_page.dart';
@@ -555,6 +557,7 @@ void main() {
       platformAnnouncementProvider.overrideWith((ref) async => showAnnouncement
           ? const {'enabled': true, 'title': 'Hiring Drive', 'message': 'Q4 Campus Hiring Live Now'}
           : const {'enabled': false, 'title': '', 'message': ''}),
+      platformMaintenanceProvider.overrideWith((ref) async => const {'read_only_mode': false}),
       seekerSavedAlertsProvider.overrideWith((ref) async => const [
             {
               'id': 1,
@@ -588,6 +591,9 @@ void main() {
             },
           ]),
       recruiterScorecardsProvider.overrideWith((ref) async => const []),
+      recruiterConversationsProvider.overrideWith((ref) async => const []),
+      recruiterTeamMembersProvider.overrideWith((ref) async => const []),
+      recruiterOffersProvider.overrideWith((ref) async => const []),
       adminStatsProvider.overrideWith((ref) async => const {
         'total_users': 140,
         'total_seekers': 110,
@@ -621,6 +627,23 @@ void main() {
       adminSalariesProvider.overrideWith((ref) async => const []),
       adminFeedPostsProvider.overrideWith((ref) async => const []),
       adminAuditLogsProvider.overrideWith((ref) async => const []),
+      adminLivePulseProvider.overrideWith((ref) async => const {
+            'latency_ms': 24,
+            'candidates_80_plus': 85,
+            'total_candidates_sampled': 100,
+            'resumes_total': 90,
+            'resumes_pending_parse': 3,
+            'interviews_total': 18,
+            'active_jobs_sampled': 32,
+            'liquidity_ratio': 3.4,
+            'city_breakdown': [
+              {'city': 'Bengaluru', 'jobs': 16, 'candidates': 48},
+              {'city': 'Remote', 'jobs': 10, 'candidates': 22},
+            ],
+          }),
+      adminCandidatesDeepProvider.overrideWith((ref) async => const []),
+      adminWalkinDrivesProvider.overrideWith((ref) async => const []),
+      adminSystemSettingProvider.overrideWith((ref, key) async => const {}),
     ];
   }
 
@@ -650,6 +673,7 @@ void main() {
     ('PostJobPage', recruiterAuth, () => const PostJobPage()),
     ('ResdexSearchPage', recruiterAuth, () => const ResdexSearchPage()),
     ('RecruiterAtsPage', recruiterAuth, () => const RecruiterAtsPage()),
+    ('RecruiterInboxOffersPage', recruiterAuth, () => const RecruiterInboxOffersPage()),
     ('TalentPoolsVendorsQrPage', recruiterAuth, () => const TalentPoolsVendorsQrPage()),
     ('RecruiterBillingAnalyticsPage', recruiterAuth, () => const RecruiterBillingAnalyticsPage()),
     ('AdminCommandCenterPage', adminAuth, () => const AdminCommandCenterPage()),
@@ -660,15 +684,21 @@ void main() {
     ('AdminTaxonomyCmsPage', adminAuth, () => const AdminTaxonomyCmsPage()),
     ('AdminAssessmentsCmsPage', adminAuth, () => const AdminAssessmentsCmsPage()),
     ('AdminModerationInboxPage', adminAuth, () => const AdminModerationInboxPage()),
+    ('AdminCommsEnginePage', adminAuth, () => const AdminCommsEnginePage()),
+    ('AdminRbacSecurityPage', adminAuth, () => const AdminRbacSecurityPage()),
     ('AdminSettingsAuditPage', adminAuth, () => const AdminSettingsAuditPage()),
   ];
 
   testWidgets('Admin console is completely hidden & blocked for non-admin sessions', (tester) async {
     expect(resolvePortalRedirect(auth: const AuthSessionState(isLoading: false), matchedLocation: '/admin'), '/auth');
-    expect(resolvePortalRedirect(auth: seekerAuth, matchedLocation: '/admin'), '/seeker/profile');
+    expect(resolvePortalRedirect(auth: seekerAuth, matchedLocation: '/admin'), '/seeker');
+    expect(resolvePortalRedirect(auth: seekerAuth, matchedLocation: '/admin/comms'), '/seeker');
+    expect(resolvePortalRedirect(auth: recruiterAuth, matchedLocation: '/admin/rbac'), '/recruiter');
     expect(resolvePortalRedirect(auth: recruiterAuth, matchedLocation: '/admin/billing'), '/recruiter');
     expect(resolvePortalRedirect(auth: adminAuth, matchedLocation: '/seeker'), '/admin');
     expect(resolvePortalRedirect(auth: adminAuth, matchedLocation: '/admin/billing'), isNull);
+    expect(resolvePortalRedirect(auth: adminAuth, matchedLocation: '/admin/comms'), isNull);
+    expect(resolvePortalRedirect(auth: adminAuth, matchedLocation: '/admin/rbac'), isNull);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -717,7 +747,7 @@ void main() {
     expect(tester.getBottomRight(find.text('Messages')).dx, lessThanOrEqualTo(390.0));
   });
 
-  testWidgets('Multi-persona mobile-agent-testers matrix across all 28 screens (320px/2.0x/RTL/Tablet/Desktop)', (tester) async {
+  testWidgets('Multi-persona mobile-agent-testers matrix across all 30 screens (320px/2.0x/RTL/Tablet/Desktop)', (tester) async {
     final errorsFound = <String>[];
 
     for (final persona in personas) {
@@ -829,7 +859,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 120));
-    expect(find.text('Saved'), findsOneWidget);
+    expect(find.text('Saved (1)'), findsOneWidget);
     expect(find.text('Alerts'), findsOneWidget);
     await tester.tap(find.text('Alerts'));
     await tester.pumpAndSettle();
@@ -884,5 +914,422 @@ void main() {
     await tester.pump(const Duration(milliseconds: 120));
     expect(find.text('Save Search'), findsOneWidget);
     expect(find.text('Senior Flutter Immediate'), findsOneWidget);
+  });
+
+  testWidgets('Pure-white Admin suite renders all 11 modules & interactive tabs cleanly', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: buildOverrides(adminAuth),
+        child: MaterialApp(
+          theme: NaukriTheme.light,
+          home: const AdminDashboardShell(
+            currentRoute: '/admin',
+            child: AdminCommandCenterPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+
+    expect(find.text('ALLOCATED ADMIN OPERATIONS'), findsOneWidget);
+    expect(find.text('Live Operational Pulse & Conversion Funnel'), findsOneWidget);
+    expect(find.text('Command & Telemetry'), findsWidgets);
+    expect(find.text('Comms & DLT Engine'), findsOneWidget);
+    expect(find.text('RBAC & Maker-Checker'), findsOneWidget);
+
+    // Check narrow mobile tabs across upgraded Admin modules
+    tester.view.physicalSize = const Size(390, 844);
+    for (final (widget, tabLabel) in <(Widget, String)>[
+      (const AdminOrgsKycPage(), 'Domains, Hierarchy & SSO'),
+      (const AdminJobsModerationPage(), 'Walk-In Drives & ATS Sync'),
+      (const AdminUsersGovernancePage(), 'BGV & Subsidiary Blocklist'),
+      (const AdminCommsEnginePage(), 'Throttling & Suppression'),
+      (const AdminRbacSecurityPage(), 'Maker-Checker Queue'),
+      (const AdminSettingsAuditPage(), 'B2B API Keys & Webhooks'),
+    ]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: buildOverrides(adminAuth),
+          child: MaterialApp(
+            theme: NaukriTheme.light,
+            home: AdminDashboardShell(currentRoute: '/admin', child: widget),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.text(tabLabel), findsOneWidget);
+      await tester.ensureVisible(find.text(tabLabel));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(tabLabel));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('Saved Jobs entry points & Withdraw/Delete confirmation dialogs work cleanly', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    // 1. JobSearchPage displays prominent Saved (1) toggle beside Stealth Sheet & filters to saved jobs
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: buildOverrides(seekerAuth),
+        child: MaterialApp(theme: NaukriTheme.light, home: const Scaffold(body: JobSearchPage())),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('Saved (1)'), findsOneWidget);
+    await tester.tap(find.text('Saved (1)'));
+    await tester.pump();
+    expect(find.text('1 Job Saved'), findsOneWidget);
+
+    // 2. SeekerApplicationsPage(initialTabIndex: 1) lands directly on Saved Jobs tab
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: buildOverrides(seekerAuth),
+        child: MaterialApp(theme: NaukriTheme.light, home: const Scaffold(body: SeekerApplicationsPage(initialTabIndex: 1))),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('Applied (1)'), findsOneWidget);
+    expect(find.text('Saved (1)'), findsOneWidget);
+    expect(find.byTooltip('Remove from Saved'), findsOneWidget);
+
+    // Remove from Saved asks confirmation dialog
+    await tester.tap(find.byTooltip('Remove from Saved'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove Saved Job?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove Saved Job?'), findsNothing);
+
+    // Withdraw on Applied tab asks confirmation dialog before acting
+    await tester.tap(find.text('Applied (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Withdraw'), findsOneWidget);
+    await tester.tap(find.text('Withdraw'));
+    await tester.pumpAndSettle();
+    expect(find.text('Withdraw Application?'), findsOneWidget);
+    expect(find.text('Withdraw Application'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Withdraw Application?'), findsNothing);
+  });
+
+  testWidgets('Upgraded Recruiter RMS Studio shell, role blueprints, Resdex presets & ATS confirmations work cleanly', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    // 1. RecruiterDashboardShell + RecruiterDashboardPage renders pure-white sidebar nav & KPI workspace
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: buildOverrides(recruiterAuth),
+        child: MaterialApp(
+          theme: NaukriTheme.light,
+          home: RecruiterDashboardShell(
+            currentRoute: '/recruiter',
+            child: const RecruiterDashboardPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.text('RMS STUDIO'), findsOneWidget);
+    expect(find.text('Workspace Home'), findsWidgets);
+    expect(find.text('Managed Job Requisitions'), findsOneWidget);
+    expect(find.text('Clone'), findsOneWidget);
+    expect(find.text('Bump Rank'), findsOneWidget);
+
+    // 2. PostJobPage 1-Click Role Blueprint auto-fills title cleanly
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: buildOverrides(recruiterAuth),
+        child: MaterialApp(theme: NaukriTheme.light, home: const Scaffold(body: PostJobPage())),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('1-Click Role Blueprints (Fast Start)'), findsOneWidget);
+    await tester.tap(find.text('Flutter Architect'));
+    await tester.pumpAndSettle();
+    expect(find.text('Staff Flutter & Supabase Architect'), findsOneWidget);
+
+    // 3. ResdexSearchPage displays Quick Presets & asks confirmation before spending Resdex Credit
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: buildOverrides(recruiterAuth),
+        child: MaterialApp(theme: NaukriTheme.light, home: const Scaffold(body: ResdexSearchPage())),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('Immediate Joiners'), findsOneWidget);
+    expect(find.text('Unlock Contact (1 Cr)'), findsOneWidget);
+    await tester.tap(find.text('Unlock Contact (1 Cr)'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Unlock '), findsWidgets);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    // 4. RecruiterAtsPage renders AI Shortlist >=80%, Copy CSV, and Mark Hired confirm
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: buildOverrides(recruiterAuth),
+        child: MaterialApp(theme: NaukriTheme.light, home: const Scaffold(body: RecruiterAtsPage())),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('AI Shortlist >=80%'), findsOneWidget);
+    expect(find.text('Copy CSV'), findsOneWidget);
+
+    // 5. RecruiterInboxOffersPage renders Chat, Offers & Team tabs cleanly
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: buildOverrides(recruiterAuth),
+        child: MaterialApp(theme: NaukriTheme.light, home: const Scaffold(body: RecruiterInboxOffersPage())),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('Candidate Chat (0)'), findsOneWidget);
+    expect(find.text('Released Offers (0)'), findsOneWidget);
+    expect(find.text('Hiring Team (0)'), findsOneWidget);
+  });
+
+  testWidgets('Recruiter Mobile shell avoids status-bar overlap & shows Royal Blue Home hero + clean Analytics', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    // 1. Mobile sub-route (/recruiter/ats) shifts _RecruiterTopHeader below status bar top inset (44px)
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: buildOverrides(recruiterAuth),
+        child: MediaQuery(
+          data: const MediaQueryData(size: Size(390, 844), padding: EdgeInsets.only(top: 44)),
+          child: MaterialApp(
+            theme: NaukriTheme.light,
+            home: const RecruiterDashboardShell(
+              currentRoute: '/recruiter/ats',
+              child: RecruiterAtsPage(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('RMS ATS Pipeline'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('RMS ATS Pipeline')).dy, greaterThanOrEqualTo(44.0));
+    expect(find.text('AI Shortlist >=80%'), findsOneWidget);
+
+    // 2. Mobile Home (/recruiter) hides _RecruiterTopHeader and renders Royal Blue Hero inside SafeArea
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: buildOverrides(recruiterAuth),
+        child: MediaQuery(
+          data: const MediaQueryData(size: Size(390, 844), padding: EdgeInsets.only(top: 44)),
+          child: MaterialApp(
+            theme: NaukriTheme.light,
+            home: const RecruiterDashboardShell(
+              currentRoute: '/recruiter',
+              child: RecruiterDashboardPage(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.text('HIRING COMMAND'), findsNothing);
+    expect(find.text('NaukriNext', findRichText: true), findsOneWidget);
+    expect(tester.getTopLeft(find.text('NaukriNext', findRichText: true)).dy, greaterThanOrEqualTo(44.0));
+    expect(find.text('Managed Job Requisitions'), findsOneWidget);
+
+    // 3. Mobile Analytics & Billing renders clean single-line TabBar + 2-column KPI grid
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: buildOverrides(recruiterAuth),
+        child: MaterialApp(
+          theme: NaukriTheme.light,
+          home: const Scaffold(body: RecruiterBillingAnalyticsPage()),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.text('Hiring Funnel'), findsOneWidget);
+    expect(find.text('Plans & Credit Ledger'), findsOneWidget);
+    expect(find.text('Microsite & Reviews'), findsOneWidget);
+    expect(find.text('Live Organization Hiring Funnel'), findsOneWidget);
+    expect(find.text('Total Applicants'), findsOneWidget);
+  });
+
+  testWidgets('Admin Mobile shell avoids status-bar overlap, renders Bottom NavigationBar & Royal Blue Home Hero', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    // 1. Mobile Admin sub-route (/admin/orgs) shifts _AdminTopHeader below 44px status bar inset + shows 5-tab NavigationBar
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: buildOverrides(adminAuth),
+        child: MediaQuery(
+          data: const MediaQueryData(size: Size(390, 844), padding: EdgeInsets.only(top: 44)),
+          child: MaterialApp(
+            theme: NaukriTheme.light,
+            home: const AdminDashboardShell(
+              currentRoute: '/admin/orgs',
+              child: AdminOrgsKycPage(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.text('Employers & KYC'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Employers & KYC')).dy, greaterThanOrEqualTo(44.0));
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Orgs'), findsOneWidget);
+    expect(find.text('Jobs'), findsOneWidget);
+    expect(find.text('Billing'), findsOneWidget);
+    expect(find.text('Trust'), findsOneWidget);
+
+    // 2. Mobile Admin Home (/admin) hides _AdminTopHeader, keeps Bottom NavigationBar & renders Royal Blue Hero in SafeArea
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: buildOverrides(adminAuth),
+        child: MediaQuery(
+          data: const MediaQueryData(size: Size(390, 844), padding: EdgeInsets.only(top: 44)),
+          child: MaterialApp(
+            theme: NaukriTheme.light,
+            home: const AdminDashboardShell(
+              currentRoute: '/admin',
+              child: AdminCommandCenterPage(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.text('1. EXECUTIVE'), findsNothing);
+    expect(find.text('NaukriNext', findRichText: true), findsOneWidget);
+    expect(tester.getTopLeft(find.text('NaukriNext', findRichText: true)).dy, greaterThanOrEqualTo(44.0));
+    expect(find.text('ALLOCATED ADMIN OPERATIONS'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+  });
+
+  testWidgets('Seeker Mobile JobSearchPage & JobDetailPage render single AppBar, horizontal filter rail & sticky Apply bar', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    // 1. Mobile JobSearchPage renders sleek horizontal filter pills (Filters, Remote, Saved, Save Alert, Stealth Sheet)
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: buildOverrides(seekerAuth),
+        child: MaterialApp(
+          theme: NaukriTheme.light,
+          home: AdaptivePortalShell(
+            portalName: 'JOB SEEKER & CAMPUS',
+            currentRoute: '/seeker/search',
+            destinations: const [
+              AdaptiveNavDestination(label: 'Home', icon: LucideIcons.house, route: '/seeker'),
+              AdaptiveNavDestination(label: 'Jobs', icon: LucideIcons.briefcase, route: '/seeker/search'),
+              AdaptiveNavDestination(label: 'Applies', icon: LucideIcons.fileCheck, route: '/seeker/applications'),
+              AdaptiveNavDestination(label: 'Inbox', icon: LucideIcons.messageSquare, route: '/seeker/inbox'),
+              AdaptiveNavDestination(label: 'Profile', icon: LucideIcons.user, route: '/seeker/profile'),
+            ],
+            child: const JobSearchPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.text('Filters'), findsOneWidget);
+    expect(find.text('Remote'), findsOneWidget);
+    expect(find.text('Saved (1)'), findsOneWidget);
+    expect(find.text('Save Alert'), findsOneWidget);
+    expect(find.text('Stealth Sheet'), findsOneWidget);
+
+    // 2. Mobile JobDetailPage inside AdaptivePortalShell renders ONLY 1 AppBar (no double header) & sticky bottom Apply CTA
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: buildOverrides(seekerAuth),
+        child: MaterialApp(
+          theme: NaukriTheme.light,
+          home: AdaptivePortalShell(
+            portalName: 'JOB SEEKER & CAMPUS',
+            currentRoute: '/seeker/jobs/${sampleJob.id}',
+            showHeaderSearch: true,
+            destinations: const [
+              AdaptiveNavDestination(label: 'Home', icon: LucideIcons.house, route: '/seeker'),
+              AdaptiveNavDestination(label: 'Jobs', icon: LucideIcons.briefcase, route: '/seeker/search'),
+              AdaptiveNavDestination(label: 'Applies', icon: LucideIcons.fileCheck, route: '/seeker/applications'),
+              AdaptiveNavDestination(label: 'Inbox', icon: LucideIcons.messageSquare, route: '/seeker/inbox'),
+              AdaptiveNavDestination(label: 'Profile', icon: LucideIcons.user, route: '/seeker/profile'),
+            ],
+            child: JobDetailPage(jobId: sampleJob.id, initialJob: sampleJob),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.byType(AppBar), findsOneWidget);
+    expect(find.byIcon(LucideIcons.arrowLeft), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Apply Now'), findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
+    expect(find.text('AI ATS Resume Diff'), findsOneWidget);
   });
 }

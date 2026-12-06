@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../security/security_validators.dart';
 
 /// Lightweight, synchronous-read local cache backed by SharedPreferences.
 /// Degrades to safe in-memory / no-op when uninitialized (e.g., widget tests).
@@ -35,7 +36,7 @@ class LocalAppCache {
 
   static void saveBootMap(String uid, Map<String, dynamic> raw) {
     setLastUid(uid);
-    _writeJson('boot_$uid', raw);
+    _writeJson('boot_$uid', SecurityValidators.redactSensitiveCacheMap(raw));
   }
 
   static Map<String, dynamic>? getSeekerBundle(String uid) {
@@ -43,7 +44,7 @@ class LocalAppCache {
   }
 
   static void saveSeekerBundle(String uid, Map<String, dynamic> raw) {
-    _writeJson('seeker_bundle_$uid', raw);
+    _writeJson('seeker_bundle_$uid', SecurityValidators.redactSensitiveCacheMap(raw));
   }
 
   static Map<String, dynamic>? getTaxonomy() {
@@ -102,6 +103,12 @@ class LocalAppCache {
     if (target != null && target.isNotEmpty) {
       await p.remove('boot_$target');
       await p.remove('seeker_bundle_$target');
+    }
+    // Sweep any stale cached user bundles from localStorage on sign-out / account switch
+    for (final k in p.getKeys().toList()) {
+      if (k.startsWith('boot_') || k.startsWith('seeker_bundle_')) {
+        await p.remove(k);
+      }
     }
   }
 

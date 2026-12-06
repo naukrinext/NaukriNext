@@ -8,6 +8,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../shared/widgets/naukri_pickers.dart';
 import '../../../shared/widgets/naukri_skeletons.dart';
 import '../providers/admin_providers.dart';
+import 'admin_ops_expansion_pages.dart';
 
 class AdminBillingLedgerPage extends ConsumerStatefulWidget {
   const AdminBillingLedgerPage({super.key});
@@ -22,7 +23,7 @@ class _AdminBillingLedgerPageState extends ConsumerState<AdminBillingLedgerPage>
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 3, vsync: this);
+    _tabCtrl = TabController(length: 5, vsync: this);
   }
 
   @override
@@ -203,12 +204,14 @@ class _AdminBillingLedgerPageState extends ConsumerState<AdminBillingLedgerPage>
           padding: EdgeInsets.symmetric(horizontal: hPad),
           child: TabBar(
             controller: _tabCtrl,
-            isScrollable: tier == ScreenTier.mobile,
-            tabAlignment: tier == ScreenTier.mobile ? TabAlignment.start : TabAlignment.fill,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: const [
               Tab(text: 'Subscription Plans'),
               Tab(text: 'Promo Codes'),
               Tab(text: 'Global Credit Ledger'),
+              Tab(text: 'Sales CRM & Quotes'),
+              Tab(text: 'Tax, Geo & Refunds'),
             ],
           ),
         ),
@@ -329,6 +332,8 @@ class _AdminBillingLedgerPageState extends ConsumerState<AdminBillingLedgerPage>
                       },
                     ),
                   ),
+              _SalesQuotesTab(hPad: hPad),
+              _TaxGeoRefundsTab(hPad: hPad),
             ],
           ),
         ),
@@ -350,7 +355,7 @@ class _AdminTaxonomyCmsPageState extends ConsumerState<AdminTaxonomyCmsPage> wit
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 6, vsync: this);
+    _tabCtrl = TabController(length: 8, vsync: this);
   }
 
   @override
@@ -380,6 +385,8 @@ class _AdminTaxonomyCmsPageState extends ConsumerState<AdminTaxonomyCmsPage> wit
               Tab(text: 'Departments'),
               Tab(text: 'Roles Master'),
               Tab(text: 'Institutes'),
+              Tab(text: 'Search Weights'),
+              Tab(text: 'Zero-Result & AI Loop'),
             ],
           ),
         ),
@@ -415,6 +422,8 @@ class _AdminTaxonomyCmsPageState extends ConsumerState<AdminTaxonomyCmsPage> wit
               ),
               _RolesMasterTab(hPad: hPad),
               _InstitutesTab(hPad: hPad),
+              _SearchWeightsTab(hPad: hPad),
+              _ZeroResultFeedbackTab(hPad: hPad),
             ],
           ),
         ),
@@ -871,7 +880,7 @@ class _AdminAssessmentsCmsPageState extends ConsumerState<AdminAssessmentsCmsPag
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 2, vsync: this);
+    _tabCtrl = TabController(length: 4, vsync: this);
   }
 
   @override
@@ -1018,11 +1027,13 @@ class _AdminAssessmentsCmsPageState extends ConsumerState<AdminAssessmentsCmsPag
           padding: EdgeInsets.symmetric(horizontal: hPad),
           child: TabBar(
             controller: _tabCtrl,
-            isScrollable: tier == ScreenTier.mobile,
-            tabAlignment: tier == ScreenTier.mobile ? TabAlignment.start : TabAlignment.fill,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: const [
               Tab(text: 'CMS Minis, Webinars & Contests'),
               Tab(text: 'Proctored Skill Assessments'),
+              Tab(text: 'Homepage Layout & Ads'),
+              Tab(text: 'Blog & Programmatic SEO'),
             ],
           ),
         ),
@@ -1098,10 +1109,607 @@ class _AdminAssessmentsCmsPageState extends ConsumerState<AdminAssessmentsCmsPag
                       ],
                     ),
                   ),
+              _HomepageAdsTab(hPad: hPad),
+              _BlogSeoTab(hPad: hPad),
             ],
           ),
         ),
       ],
     );
+  }
+}
+
+class _SalesQuotesTab extends ConsumerWidget {
+  const _SalesQuotesTab({required this.hPad});
+  final double hPad;
+
+  Future<void> _createQuote(BuildContext context, WidgetRef ref, Map<String, dynamic> cur) async {
+    final clientCtrl = TextEditingController();
+    final postsCtrl = TextEditingController(text: '25');
+    final resdexCtrl = TextEditingController(text: '500');
+    final amtCtrl = TextEditingController(text: '149999');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Generate Proforma B2B Quote'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: clientCtrl, decoration: const InputDecoration(labelText: 'Enterprise Client / Account Name *')),
+            const SizedBox(height: 10),
+            TextField(controller: postsCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Job Slots Included')),
+            const SizedBox(height: 10),
+            TextField(controller: resdexCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Resdex Views / Unlocks')),
+            const SizedBox(height: 10),
+            TextField(controller: amtCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Custom Package Price (INR excl. GST)')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Issue Proforma')),
+        ],
+      ),
+    );
+    if (ok == true && clientCtrl.text.trim().isNotEmpty) {
+      final list = List<Map<String, dynamic>>.from(
+        (cur['items'] as List? ?? const []).map((e) => Map<String, dynamic>.from(e as Map)),
+      );
+      list.insert(0, {
+        'id': 'QT-${DateTime.now().millisecondsSinceEpoch % 100000}',
+        'client': clientCtrl.text.trim(),
+        'job_slots': int.tryParse(postsCtrl.text.trim()) ?? 25,
+        'resdex_unlocks': int.tryParse(resdexCtrl.text.trim()) ?? 500,
+        'amount_inr': num.tryParse(amtCtrl.text.trim()) ?? 149999,
+        'status': 'sent',
+      });
+      await ref.read(adminRepositoryProvider).saveSystemSetting('sales_custom_quotes', {'items': list}, description: 'B2B Custom Deal Desk Quotes');
+      ref.invalidate(adminSystemSettingProvider('sales_custom_quotes'));
+    }
+    clientCtrl.dispose();
+    postsCtrl.dispose();
+    resdexCtrl.dispose();
+    amtCtrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref.watch(adminSystemSettingProvider('sales_custom_quotes')).when(
+          loading: () => const NaukriListSkeleton(padding: EdgeInsets.all(20)),
+          error: (e, _) => Center(child: Text('Error: $e')),
+          data: (cur) {
+            final quotes = List<Map<String, dynamic>>.from(
+              (cur['items'] as List? ?? const []).map((e) => Map<String, dynamic>.from(e as Map)),
+            );
+            return ListView(
+              padding: EdgeInsets.all(hPad),
+              children: [
+                AdminHeaderBanner(
+                  tag: 'SALES CRM & CUSTOM QUOTES',
+                  title: 'Enterprise Proforma Invoices & Deal Desk',
+                  subtitle: 'Configure custom multi-branch job/Resdex bundles with GST SAC 998519 billing terms.',
+                  actions: [
+                    FilledButton.icon(
+                      onPressed: () => _createQuote(context, ref, cur),
+                      icon: const Icon(LucideIcons.plus, size: 15),
+                      label: const Text('New Proforma Quote'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                if (quotes.isEmpty)
+                  const Card(child: Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No custom enterprise quotes issued yet.'))))
+                else
+                  ...quotes.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final q = entry.value;
+                    final amt = (q['amount_inr'] as num?) ?? 0;
+                    final st = q['status']?.toString() ?? 'sent';
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: ListTile(
+                        leading: const CircleAvatar(backgroundColor: NaukriColors.primaryBlueTint, child: Icon(LucideIcons.fileSpreadsheet, size: 17, color: NaukriColors.primaryBlue)),
+                        title: Text('${q['id']} · ${q['client']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                        subtitle: Text('${q['job_slots']} Jobs + ${q['resdex_unlocks']} Resdex · ${NaukriFormatters.formatSingleCtcInr(amt)} + 18% GST'),
+                        trailing: OutlinedButton(
+                          onPressed: () async {
+                            final next = List<Map<String, dynamic>>.from(quotes);
+                            next[idx] = {...q, 'status': st == 'approved' ? 'sent' : 'approved'};
+                            await ref.read(adminRepositoryProvider).saveSystemSetting('sales_custom_quotes', {'items': next});
+                            ref.invalidate(adminSystemSettingProvider('sales_custom_quotes'));
+                          },
+                          child: Text(st == 'approved' ? 'Approved' : 'Mark Approved'),
+                        ),
+                      ),
+                    );
+                  }),
+              ],
+            );
+          },
+        );
+  }
+}
+
+class _TaxGeoRefundsTab extends ConsumerWidget {
+  const _TaxGeoRefundsTab({required this.hPad});
+  final double hPad;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ListView(
+      padding: EdgeInsets.all(hPad),
+      children: const [
+        AdminHeaderBanner(
+          tag: 'GEO-PRICING, GST & RECONCILIATION',
+          title: 'Multi-Currency Pricing & Tax Compliance',
+          subtitle: 'Manage India GST (18% SAC 998519), TDS deduction rules, GCC (AED/SAR) regional pricing & refund reconciliation.',
+        ),
+        SizedBox(height: 14),
+        AdminSettingSwitchesCard(
+          settingKey: 'billing_tax_config',
+          title: 'Taxation & Geo-Currency Settlement Switches',
+          subtitle: 'Applies automatically to checkout invoices and enterprise proformas.',
+          options: [
+            (key: 'gst_18_enabled', label: 'Apply 18% GST (CGST/SGST/IGST) on Domestic INR Invoices', desc: 'Mandatory tax split on corporate tax invoices under SAC 998519.'),
+            (key: 'tds_credit_note_enabled', label: 'Enable Section 194J TDS Certificate Reconciliation', desc: 'Allows enterprise finance teams to upload Form 16A TDS claims.'),
+            (key: 'gcc_currency_pricing', label: 'Enable AED / SAR Regional Multipliers for GCC Employers', desc: 'Applies 1.4x regional rate card for UAE & Saudi hiring portals.'),
+            (key: 'auto_refund_scam_blocked', label: 'Require Dual Finance Approval for Credit Refunds >= INR 50,000', desc: 'Routes large reversals through Maker-Checker dual sign-off.'),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _SearchWeightsTab extends ConsumerStatefulWidget {
+  const _SearchWeightsTab({required this.hPad});
+  final double hPad;
+
+  @override
+  ConsumerState<_SearchWeightsTab> createState() => _SearchWeightsTabState();
+}
+
+class _SearchWeightsTabState extends ConsumerState<_SearchWeightsTab> {
+  double? _skillWeight;
+  double? _recencyWeight;
+  double? _kycBoost;
+  double? _noticeWeight;
+  bool _saving = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return ref.watch(adminSystemSettingProvider('search_weights')).when(
+          loading: () => const NaukriListSkeleton(padding: EdgeInsets.all(20)),
+          error: (e, _) => Center(child: Text('Error: $e')),
+          data: (cur) {
+            final skillW = _skillWeight ?? ((cur['skill_match'] as num?)?.toDouble() ?? 40);
+            final recW = _recencyWeight ?? ((cur['recency_activity'] as num?)?.toDouble() ?? 25);
+            final kycW = _kycBoost ?? ((cur['verified_kyc_boost'] as num?)?.toDouble() ?? 20);
+            final noticeW = _noticeWeight ?? ((cur['notice_period_fit'] as num?)?.toDouble() ?? 15);
+
+            return ListView(
+              padding: EdgeInsets.all(widget.hPad),
+              children: [
+                const AdminHeaderBanner(
+                  tag: 'SEARCH & RESDEX RELEVANCE',
+                  title: 'Ranking Algorithm Weight Tunings',
+                  subtitle: 'Calibrate how Jobs and Resdex search rank candidates and employer listings.',
+                ),
+                const SizedBox(height: 14),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _WeightSlider(label: 'Skills & Synonym Match Weight', val: skillW, onChanged: (v) => setState(() => _skillWeight = v)),
+                        _WeightSlider(label: 'Profile / Job Freshness Recency', val: recW, onChanged: (v) => setState(() => _recencyWeight = v)),
+                        _WeightSlider(label: 'Verified KYC & Skill Badge Boost', val: kycW, onChanged: (v) => setState(() => _kycBoost = v)),
+                        _WeightSlider(label: 'Notice Period / Immediate Joiner Fit', val: noticeW, onChanged: (v) => setState(() => _noticeWeight = v)),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: _saving
+                              ? null
+                              : () async {
+                                  setState(() => _saving = true);
+                                  try {
+                                    await ref.read(adminRepositoryProvider).saveSystemSetting(
+                                          'search_weights',
+                                          {
+                                            'skill_match': skillW.round(),
+                                            'recency_activity': recW.round(),
+                                            'verified_kyc_boost': kycW.round(),
+                                            'notice_period_fit': noticeW.round(),
+                                          },
+                                          description: 'Search Ranking Weights',
+                                        );
+                                    await ref.read(adminRepositoryProvider).logAdminAudit(
+                                          action: 'update_search_weights',
+                                          entityType: 'system_settings',
+                                          entityId: 'search_weights',
+                                          reason: 'Calibrated search relevance multipliers',
+                                        );
+                                    ref.invalidate(adminSystemSettingProvider('search_weights'));
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Search ranking weights saved.')));
+                                    }
+                                  } finally {
+                                    if (mounted) setState(() => _saving = false);
+                                  }
+                                },
+                          icon: const Icon(LucideIcons.slidersHorizontal, size: 16),
+                          label: Text(_saving ? 'Saving...' : 'Save Ranking Weights'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+  }
+}
+
+class _WeightSlider extends StatelessWidget {
+  const _WeightSlider({required this.label, required this.val, required this.onChanged});
+  final String label;
+  final double val;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+            Text('${val.round()}%', style: const TextStyle(fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue)),
+          ],
+        ),
+        Slider(value: val.clamp(0, 100), min: 0, max: 100, divisions: 20, onChanged: onChanged),
+      ],
+    );
+  }
+}
+
+class _ZeroResultFeedbackTab extends ConsumerWidget {
+  const _ZeroResultFeedbackTab({required this.hPad});
+  final double hPad;
+
+  Future<void> _addRuleDialog(BuildContext context, WidgetRef ref, Map<String, dynamic> cur) async {
+    final qCtrl = TextEditingController();
+    final mapCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Log Search Synonym / Parser Fix'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: qCtrl, decoration: const InputDecoration(labelText: 'Zero-Result Term / Missed Resume Token *')),
+            const SizedBox(height: 10),
+            TextField(controller: mapCtrl, decoration: const InputDecoration(labelText: 'Mapped Canonical Skill / Synonym *')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save Synonym Fix')),
+        ],
+      ),
+    );
+    if (ok == true && qCtrl.text.trim().isNotEmpty) {
+      final list = List<Map<String, dynamic>>.from(
+        (cur['items'] as List? ?? const []).map((e) => Map<String, dynamic>.from(e as Map)),
+      );
+      list.insert(0, {'term': qCtrl.text.trim(), 'mapped_to': mapCtrl.text.trim(), 'status': 'active'});
+      await ref.read(adminRepositoryProvider).saveSystemSetting('search_zero_results', {'items': list}, description: 'Zero-result query & AI parser taxonomy fixes');
+      ref.invalidate(adminSystemSettingProvider('search_zero_results'));
+    }
+    qCtrl.dispose();
+    mapCtrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref.watch(adminSystemSettingProvider('search_zero_results')).when(
+          loading: () => const NaukriListSkeleton(padding: EdgeInsets.all(20)),
+          error: (e, _) => Center(child: Text('Error: $e')),
+          data: (cur) {
+            final items = List<Map<String, dynamic>>.from(
+              (cur['items'] as List? ?? const []).map((e) => Map<String, dynamic>.from(e as Map)),
+            );
+            return ListView(
+              padding: EdgeInsets.all(hPad),
+              children: [
+                AdminHeaderBanner(
+                  tag: 'AI PARSER & ZERO-RESULT LOOP',
+                  title: 'Synonym Mappings & Failed Query Remediation',
+                  subtitle: 'Map unindexed acronyms (e.g. "k8s" -> "Kubernetes", "GenAI" -> "Generative AI") to eliminate zero-result searches.',
+                  actions: [
+                    FilledButton.icon(
+                      onPressed: () => _addRuleDialog(context, ref, cur),
+                      icon: const Icon(LucideIcons.plus, size: 15),
+                      label: const Text('Add Synonym Mapping'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                if (items.isEmpty)
+                  const Card(child: Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No zero-result synonym mappings logged yet.'))))
+                else
+                  ...items.map((item) => Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: ListTile(
+                          leading: const CircleAvatar(backgroundColor: NaukriColors.purpleTint, child: Icon(LucideIcons.sparkles, size: 16, color: NaukriColors.purple)),
+                          title: Text('${item['term']} -> ${item['mapped_to']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                          subtitle: Text('Resolver Status: ${item['status'] ?? 'active'}'),
+                        ),
+                      )),
+              ],
+            );
+          },
+        );
+  }
+}
+
+class _HomepageAdsTab extends ConsumerWidget {
+  const _HomepageAdsTab({required this.hPad});
+  final double hPad;
+
+  static const _defaultSections = <Map<String, dynamic>>[
+    {'id': 'hero_search', 'title': 'Unified Job & Skill Search Pill', 'visible': true},
+    {'id': 'minis_stories', 'title': 'Career Minis, Webinars & Contests', 'visible': true},
+    {'id': 'top_hiring', 'title': 'Top Hiring Companies & Unicorns', 'visible': true},
+    {'id': 'recommended_jobs', 'title': 'AI Matched Recommendations', 'visible': true},
+    {'id': 'campus_spotlight', 'title': 'Naukri Campus & Pathfinder Spotlight', 'visible': true},
+  ];
+
+  Future<void> _addAdDialog(BuildContext context, WidgetRef ref, Map<String, dynamic> cur) async {
+    final sponsorCtrl = TextEditingController();
+    final slotCtrl = TextEditingController(text: 'Search Sidebar Banner · Top 1');
+    final ctrCtrl = TextEditingController(text: '3.8% CTR');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Book Sponsored Ad Slot'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: sponsorCtrl, decoration: const InputDecoration(labelText: 'Brand / Employer Sponsor *')),
+            const SizedBox(height: 10),
+            TextField(controller: slotCtrl, decoration: const InputDecoration(labelText: 'Placement Slot')),
+            const SizedBox(height: 10),
+            TextField(controller: ctrCtrl, decoration: const InputDecoration(labelText: 'Target CTR / Pacing')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Activate Slot')),
+        ],
+      ),
+    );
+    if (ok == true && sponsorCtrl.text.trim().isNotEmpty) {
+      final list = List<Map<String, dynamic>>.from(
+        (cur['items'] as List? ?? const []).map((e) => Map<String, dynamic>.from(e as Map)),
+      );
+      list.insert(0, {'sponsor': sponsorCtrl.text.trim(), 'slot': slotCtrl.text.trim(), 'ctr': ctrCtrl.text.trim(), 'active': true});
+      await ref.read(adminRepositoryProvider).saveSystemSetting('ad_slots', {'items': list}, description: 'Sponsored Employer Ad Tech Slots');
+      ref.invalidate(adminSystemSettingProvider('ad_slots'));
+    }
+    sponsorCtrl.dispose();
+    slotCtrl.dispose();
+    ctrCtrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final layoutAsync = ref.watch(adminSystemSettingProvider('homepage_layout'));
+    final adsAsync = ref.watch(adminSystemSettingProvider('ad_slots'));
+
+    return ListView(
+      padding: EdgeInsets.all(hPad),
+      children: [
+        const AdminHeaderBanner(
+          tag: 'HOMEPAGE LAYOUT & SPONSORED ADS',
+          title: 'Dynamic Portal Merchandising & Ad Tech Slots',
+          subtitle: 'Reorder seeker homepage modules and track employer branding banner placements.',
+        ),
+        const SizedBox(height: 14),
+        layoutAsync.when(
+          loading: () => const NaukriListSkeleton(count: 3, padding: EdgeInsets.zero),
+          error: (e, _) => Text('Error: $e'),
+          data: (cur) {
+            final sections = (cur['sections'] is List && (cur['sections'] as List).isNotEmpty)
+                ? List<Map<String, dynamic>>.from((cur['sections'] as List).map((e) => Map<String, dynamic>.from(e as Map)))
+                : List<Map<String, dynamic>>.from(_defaultSections.map((e) => Map<String, dynamic>.from(e)));
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Seeker Homepage Section Order', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+                    const SizedBox(height: 8),
+                    ...sections.asMap().entries.map((entry) {
+                      final idx = entry.key;
+                      final sec = entry.value;
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('${idx + 1}. ${sec['title']}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                        trailing: Wrap(
+                          spacing: 4,
+                          children: [
+                            IconButton(
+                              tooltip: 'Move Up',
+                              onPressed: idx == 0
+                                  ? null
+                                  : () async {
+                                      final next = List<Map<String, dynamic>>.from(sections);
+                                      final tmp = next[idx - 1];
+                                      next[idx - 1] = next[idx];
+                                      next[idx] = tmp;
+                                      await ref.read(adminRepositoryProvider).saveSystemSetting('homepage_layout', {'sections': next});
+                                      ref.invalidate(adminSystemSettingProvider('homepage_layout'));
+                                    },
+                              icon: const Icon(LucideIcons.arrowUp, size: 16),
+                            ),
+                            IconButton(
+                              tooltip: 'Move Down',
+                              onPressed: idx == sections.length - 1
+                                  ? null
+                                  : () async {
+                                      final next = List<Map<String, dynamic>>.from(sections);
+                                      final tmp = next[idx + 1];
+                                      next[idx + 1] = next[idx];
+                                      next[idx] = tmp;
+                                      await ref.read(adminRepositoryProvider).saveSystemSetting('homepage_layout', {'sections': next});
+                                      ref.invalidate(adminSystemSettingProvider('homepage_layout'));
+                                    },
+                              icon: const Icon(LucideIcons.arrowDown, size: 16),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 14),
+        adsAsync.when(
+          loading: () => const NaukriListSkeleton(count: 2, padding: EdgeInsets.zero),
+          error: (e, _) => Text('Error: $e'),
+          data: (cur) {
+            final ads = List<Map<String, dynamic>>.from(
+              (cur['items'] as List? ?? const []).map((e) => Map<String, dynamic>.from(e as Map)),
+            );
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Ad-Tech Sponsored Slots', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+                        FilledButton.icon(
+                          onPressed: () => _addAdDialog(context, ref, cur),
+                          icon: const Icon(LucideIcons.plus, size: 14),
+                          label: const Text('Add Ad Slot'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (ads.isEmpty)
+                      const Text('No active sponsored brand banners.', style: TextStyle(color: NaukriColors.mutedText))
+                    else
+                      ...ads.map((a) => ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(LucideIcons.megaphone, size: 17, color: NaukriColors.coralAccent),
+                            title: Text('${a['sponsor']} · ${a['slot']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                            subtitle: Text('Benchmark: ${a['ctr']}'),
+                          )),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _BlogSeoTab extends ConsumerWidget {
+  const _BlogSeoTab({required this.hPad});
+  final double hPad;
+
+  Future<void> _addSeoPageDialog(BuildContext context, WidgetRef ref, Map<String, dynamic> cur) async {
+    final slugCtrl = TextEditingController(text: 'flutter-jobs-in-bengaluru');
+    final titleCtrl = TextEditingController(text: 'Top Flutter Developer Jobs in Bengaluru (2026) | Naukri Next');
+    final descCtrl = TextEditingController(text: 'Apply directly to KYC-verified product & startup Flutter jobs in Bengaluru.');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Publish Programmatic SEO / Blog Entry'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: slugCtrl, decoration: const InputDecoration(labelText: 'Canonical Slug / URL Path *')),
+            const SizedBox(height: 10),
+            TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'SEO Meta Title *')),
+            const SizedBox(height: 10),
+            TextField(controller: descCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Meta Description & JSON-LD Summary')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Publish SEO Entry')),
+        ],
+      ),
+    );
+    if (ok == true && slugCtrl.text.trim().isNotEmpty) {
+      final list = List<Map<String, dynamic>>.from(
+        (cur['items'] as List? ?? const []).map((e) => Map<String, dynamic>.from(e as Map)),
+      );
+      list.insert(0, {
+        'slug': slugCtrl.text.trim(),
+        'title': titleCtrl.text.trim(),
+        'desc': descCtrl.text.trim(),
+        'json_ld': true,
+      });
+      await ref.read(adminRepositoryProvider).saveSystemSetting('seo_pages', {'items': list}, description: 'Programmatic SEO Landing Pages & Career Blog');
+      ref.invalidate(adminSystemSettingProvider('seo_pages'));
+    }
+    slugCtrl.dispose();
+    titleCtrl.dispose();
+    descCtrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref.watch(adminSystemSettingProvider('seo_pages')).when(
+          loading: () => const NaukriListSkeleton(padding: EdgeInsets.all(20)),
+          error: (e, _) => Center(child: Text('Error: $e')),
+          data: (cur) {
+            final pages = List<Map<String, dynamic>>.from(
+              (cur['items'] as List? ?? const []).map((e) => Map<String, dynamic>.from(e as Map)),
+            );
+            return ListView(
+              padding: EdgeInsets.all(hPad),
+              children: [
+                AdminHeaderBanner(
+                  tag: 'BLOG CMS & PROGRAMMATIC SEO',
+                  title: 'Meta Tags, Sitemaps & JobPosting JSON-LD',
+                  subtitle: 'Manage indexed city/skill landing pages and career advice articles for organic search.',
+                  actions: [
+                    FilledButton.icon(
+                      onPressed: () => _addSeoPageDialog(context, ref, cur),
+                      icon: const Icon(LucideIcons.plus, size: 15),
+                      label: const Text('Publish SEO Page'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                if (pages.isEmpty)
+                  const Card(child: Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No programmatic SEO pages published yet.'))))
+                else
+                  ...pages.map((p) => Card(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: ListTile(
+                          leading: const CircleAvatar(backgroundColor: NaukriColors.emeraldTint, child: Icon(LucideIcons.globe, size: 16, color: NaukriColors.emerald)),
+                          title: Text('${p['title']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                          subtitle: Text('/${p['slug']} · ${p['desc']}'),
+                        ),
+                      )),
+              ],
+            );
+          },
+        );
   }
 }
