@@ -516,12 +516,12 @@ class _NaukriJobCardState extends State<NaukriJobCard> {
                               height: 48,
                               fit: BoxFit.cover,
                               errorWidget: (_, _, _) => Text(
-                                j.companyName.isNotEmpty ? j.companyName[0].toUpperCase() : 'N',
+                                j.displayCompanyName.isNotEmpty ? j.displayCompanyName[0].toUpperCase() : 'N',
                                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue),
                               ),
                             )
                           : Text(
-                              j.companyName.isNotEmpty ? j.companyName[0].toUpperCase() : 'N',
+                              j.displayCompanyName.isNotEmpty ? j.displayCompanyName[0].toUpperCase() : 'N',
                               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue),
                             ),
                     ),
@@ -531,7 +531,7 @@ class _NaukriJobCardState extends State<NaukriJobCard> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            j.companyName,
+                            j.displayCompanyName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: NaukriColors.slateText),

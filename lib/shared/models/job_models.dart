@@ -194,6 +194,10 @@ class JobPosting {
   bool get isEarlyApplicant => applicantsCount < 15;
   bool get isFastHiringPulse => avgResponseHours <= 48 && responseRatePct >= 75;
   bool get isVerifiedOrg => companyKycStatus == 'verified';
+  String get displayCompanyName =>
+      (jobType != 'confidential' && clientOrgName != null && clientOrgName!.trim().isNotEmpty)
+          ? clientOrgName!.trim()
+          : companyName;
 
   JobPosting copyWith({bool? isSaved, bool? hasApplied, int? applicantsCount, String? status}) {
     return JobPosting(

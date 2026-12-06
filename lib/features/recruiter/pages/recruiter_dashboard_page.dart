@@ -865,6 +865,13 @@ class _RecruiterDashboardPageState extends ConsumerState<RecruiterDashboardPage>
                                     ],
                                   ),
                                   const SizedBox(height: 4),
+                                  if (j.clientOrgName != null && j.clientOrgName!.trim().isNotEmpty) ...[
+                                    Text(
+                                      'Hiring Company: ${j.clientOrgName!.trim()}',
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: NaukriColors.primaryBlue),
+                                    ),
+                                    const SizedBox(height: 2),
+                                  ],
                                   Text(
                                     '${j.cityNames.join(', ')} · ${NaukriFormatters.formatSalaryRange(minAmount: j.salaryMin, maxAmount: j.salaryMax, currency: j.salaryCurrency, hideSalary: j.hideSalary)} · ${j.openingsCount} Openings',
                                     style: const TextStyle(fontSize: 12, color: NaukriColors.slateText),

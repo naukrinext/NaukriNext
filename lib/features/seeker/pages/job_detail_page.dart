@@ -124,7 +124,7 @@ class _JobDetailPageState extends ConsumerState<JobDetailPage> {
               ),
               titleSpacing: 4,
               title: Text(
-                job.companyName,
+                job.displayCompanyName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: NaukriColors.navyInk),
@@ -141,7 +141,7 @@ class _JobDetailPageState extends ConsumerState<JobDetailPage> {
                 ),
                 IconButton(
                   tooltip: 'Share Job',
-                  onPressed: () => SharePlus.instance.share(ShareParams(text: '${job.title} at ${job.companyName} on Naukri Next')),
+                  onPressed: () => SharePlus.instance.share(ShareParams(text: '${job.title} at ${job.displayCompanyName} on Naukri Next')),
                   icon: const Icon(LucideIcons.share2, size: 19, color: NaukriColors.slateText),
                 ),
               ],
@@ -169,7 +169,7 @@ class _JobDetailPageState extends ConsumerState<JobDetailPage> {
                       ),
                       const Spacer(),
                       OutlinedButton.icon(
-                        onPressed: () => SharePlus.instance.share(ShareParams(text: '${job.title} at ${job.companyName} on Naukri Next')),
+                        onPressed: () => SharePlus.instance.share(ShareParams(text: '${job.title} at ${job.displayCompanyName} on Naukri Next')),
                         icon: const Icon(LucideIcons.share2, size: 15),
                         label: const Text('Share Job'),
                       ),
@@ -665,12 +665,12 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
                           height: 48,
                           fit: BoxFit.cover,
                           errorWidget: (_, _, _) => Text(
-                            j.companyName.isNotEmpty ? j.companyName[0].toUpperCase() : 'N',
+                            j.displayCompanyName.isNotEmpty ? j.displayCompanyName[0].toUpperCase() : 'N',
                             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue),
                           ),
                         )
                       : Text(
-                          j.companyName.isNotEmpty ? j.companyName[0].toUpperCase() : 'N',
+                          j.displayCompanyName.isNotEmpty ? j.displayCompanyName[0].toUpperCase() : 'N',
                           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: NaukriColors.primaryBlue),
                         ),
                 ),
@@ -697,7 +697,7 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
                           InkWell(
                             onTap: () => context.go('/seeker/companies?orgId=${j.organizationId}'),
                             child: Text(
-                              j.companyName,
+                              j.displayCompanyName,
                               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: NaukriColors.primaryBlue),
                             ),
                           ),
@@ -1049,8 +1049,13 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(j.companyName, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      Text('${j.industryName} · ${j.departmentName}', style: const TextStyle(fontSize: 12, color: NaukriColors.mutedText)),
+                      Text(j.displayCompanyName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text(
+                        j.displayCompanyName != j.companyName
+                            ? '${j.industryName} · ${j.departmentName} · Managed by ${j.companyName}'
+                            : '${j.industryName} · ${j.departmentName}',
+                        style: const TextStyle(fontSize: 12, color: NaukriColors.mutedText),
+                      ),
                     ],
                   ),
                   Wrap(

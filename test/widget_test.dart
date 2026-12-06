@@ -1154,5 +1154,33 @@ ET''';
       await tester.pump();
       expect(find.text('Product Manager'), findsOneWidget);
     });
+
+    test('JobPosting.displayCompanyName prefers clientOrgName for non-confidential jobs', () {
+      final now = DateTime.now();
+      final clientJob = JobPosting(
+        id: 14,
+        slug: 'cumi-machine-operators',
+        organizationId: 8,
+        companyName: 'Wipro',
+        clientOrgName: 'CUMI (CARBORUNDUM UNIVERSAL LIMITED)',
+        title: 'Machine Operators',
+        lastRecruiterActivityAt: now,
+        publishedAt: now,
+      );
+      expect(clientJob.displayCompanyName, 'CUMI (CARBORUNDUM UNIVERSAL LIMITED)');
+
+      final confJob = JobPosting(
+        id: 16,
+        slug: 'confidential-role',
+        organizationId: 8,
+        companyName: 'Confidential Hiring Client',
+        clientOrgName: 'Hidden Client',
+        jobType: 'confidential',
+        title: 'Stealth Lead',
+        lastRecruiterActivityAt: now,
+        publishedAt: now,
+      );
+      expect(confJob.displayCompanyName, 'Confidential Hiring Client');
+    });
   });
 }
