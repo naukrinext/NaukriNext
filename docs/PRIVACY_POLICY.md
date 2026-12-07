@@ -2,9 +2,10 @@
 
 - **Application Name:** NaukriNext
 - **Android Package ID:** `com.rct.naukrinext`
-- **Developer / Data Fiduciary:** RCT *(replace with your legal entity name)*
-- **Support & Grievance Email:** `support@YOUR-DOMAIN.com` *(replace before publishing)*
-- **Effective Date / Last Updated:** December 7, 2026
+- **Developer / Data Fiduciary:** RCT
+- **Official Support & Grievance Email:** `ramchait2technologies@gmail.com`
+- **Official Support Phone:** `+91 94413 08275`
+- **Effective Date / Last Updated:** December 8, 2026
 
 > Host [privacy-policy.html](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/docs/privacy-policy.html) and [delete-account.html](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/docs/delete-account.html) over **HTTPS** on your website/GitHub Pages/Cloudflare Pages before entering those URLs in Google Play Console.
 

@@ -6,12 +6,13 @@ Use this file as a **field-by-field answer sheet** when creating and submitting 
 
 ## 0. Before You Open Play Console
 
-1. **Replace Website Placeholders in Privacy & Deletion Docs**
-   - Edit [privacy-policy.html](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/docs/privacy-policy.html), [PRIVACY_POLICY.md](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/docs/PRIVACY_POLICY.md), and [delete-account.html](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/docs/delete-account.html):
-     - Replace `support@YOUR-DOMAIN.com` with your real support email.
-     - Replace `RCT` (if your legal entity name differs) and `[YOUR COMPANY CITY, STATE, INDIA]`.
-   - Deploy `docs/privacy-policy.html` and `docs/delete-account.html` to HTTPS hosting (e.g., your custom domain, Cloudflare Pages, Vercel, Netlify, or GitHub Pages).
-   - Example resulting URLs:
+1. **Host Privacy & Account Deletion Pages on HTTPS**
+   - [privacy-policy.html](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/docs/privacy-policy.html), [PRIVACY_POLICY.md](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/docs/PRIVACY_POLICY.md), and [delete-account.html](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/docs/delete-account.html) are already updated with your official contact details:
+     - **Support & Grievance Email:** `ramchait2technologies@gmail.com`
+     - **Official Phone:** `+91 94413 08275`
+     - **Developer / Entity:** `RCT`
+   - Deploy `docs/privacy-policy.html` and `docs/delete-account.html` to HTTPS hosting (e.g., GitHub Pages, Cloudflare Pages, Vercel, Netlify, or your domain).
+   - Example resulting URLs (replace `YOUR-DOMAIN.com` with your hosted URL):
      - Privacy Policy URL: `https://YOUR-DOMAIN.com/privacy-policy.html`
      - Delete Account URL: `https://YOUR-DOMAIN.com/delete-account.html`
 
@@ -83,9 +84,9 @@ SAFE & SECURE BY DESIGN:
 |---|---|
 | **App category** | `Business` *(best fit for job portals / recruitment tools)* |
 | **Tags** | `Job search`, `Business`, `Productivity`, `Career`, `Networking` *(choose available Play tags)* |
-| **Email** | `support@YOUR-DOMAIN.com` *(publicly shown on Play Store! Use a dedicated support email, not a private personal address if avoidable)* |
-| **Phone number** | Your official business/support phone *(optional or required depending on Play account verification)* |
-| **Website** | `https://YOUR-DOMAIN.com` |
+| **Email** | `ramchait2technologies@gmail.com` *(publicly shown on Play Store)* |
+| **Phone number** | `+91 94413 08275` |
+| **Website** | `https://YOUR-DOMAIN.com` *(or your hosted Privacy Policy / landing page URL)* |
 | **App icon** | `512 x 512 px` PNG (32-bit, max 1024 KB, no alpha transparency edge issues) |
 | **Feature graphic** | `1024 x 500 px` PNG/JPEG |
 | **Phone screenshots** | `2 to 8` screenshots (16:9 or 9:16, min 320 px, recommended `1080 x 1920 px`) showing: (1) Job Search, (2) Job Detail + ATS Match, (3) Seeker Profile, (4) Applications Tracker, (5) Recruiter ATS Pipeline |
@@ -116,7 +117,7 @@ Open **Monitor and improve -> Policy and programs -> App content** and complete 
 - Question: *Does your app contain ads?* -> **`No, my app does not contain ads`**
 
 ### D. Content Rating (IARC Questionnaire)
-- **Email address:** `support@YOUR-DOMAIN.com`
+- **Email address:** `ramchait2technologies@gmail.com`
 - **Category:** **`Social & Communication`** *(or `Utility, Productivity, Communication, or Other` -> then indicate UGC/chat)*
 - Answer the questionnaire honestly:
   - **User-generated content / public posts / messaging?** -> **`Yes`** *(Direct recruiter-seeker inbox + career feed + company reviews; highlight anti-scam reporting & admin moderation)*

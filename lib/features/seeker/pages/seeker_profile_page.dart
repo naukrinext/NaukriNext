@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
+import '../../../core/config/app_contact_config.dart';
 import '../../../core/providers/supabase_providers.dart';
 import '../../../core/security/security_validators.dart';
 import '../../../core/ui/app_messenger.dart';
@@ -1088,26 +1089,23 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                       }).toList(),
                     ),
                     const Divider(height: 24),
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Account & Data Deletion (DPDP / Play Store)',
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: NaukriColors.navyInk),
-                              ),
-                              SizedBox(height: 2),
-                              Text(
-                                'Permanently delete your account, resumes, and personal profile data.',
-                                style: TextStyle(fontSize: 12, color: NaukriColors.mutedText),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        OutlinedButton.icon(
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        const infoColumn = Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Account & Data Deletion (DPDP / Play Store)',
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: NaukriColors.navyInk),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Permanently delete your account, resumes, and personal profile data.',
+                              style: TextStyle(fontSize: 12, color: NaukriColors.mutedText),
+                            ),
+                          ],
+                        );
+                        final deleteBtn = OutlinedButton.icon(
                           onPressed: _confirmDeleteAccount,
                           style: OutlinedButton.styleFrom(
                             foregroundColor: NaukriColors.rose,
@@ -1115,8 +1113,30 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                           ),
                           icon: const Icon(LucideIcons.trash2, size: 14),
                           label: const Text('Delete Account'),
-                        ),
-                      ],
+                        );
+                        if (constraints.maxWidth < 430) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              infoColumn,
+                              const SizedBox(height: 10),
+                              deleteBtn,
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            const Expanded(child: infoColumn),
+                            const SizedBox(width: 10),
+                            deleteBtn,
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Support & Grievance (${AppContactConfig.developerName}): ${AppContactConfig.supportEmail} · ${AppContactConfig.supportPhone}',
+                      style: const TextStyle(fontSize: 11.5, color: NaukriColors.mutedText),
                     ),
                   ],
                 ),

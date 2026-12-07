@@ -90,9 +90,11 @@ storeFile=../upload-keystore.jks
 2. Configure **OAuth consent screen**:
    - **User Type:** `External`
    - **App name:** `NaukriNext`
-   - **User support email:** `support@YOUR-DOMAIN.com`
-   - **Authorized domains:** `supabase.co` and `YOUR-DOMAIN.com`
-   - **App domain / Privacy Policy link:** `https://YOUR-DOMAIN.com/privacy-policy.html`
+   - **User support email:** `ramchait2technologies@gmail.com`
+   - **Developer contact email:** `ramchait2technologies@gmail.com`
+   - **Official contact phone:** `+91 94413 08275`
+   - **Authorized domains:** `supabase.co` (and your privacy-policy hosting domain, e.g. `YOUR-DOMAIN.com` or `github.io`)
+   - **App domain / Privacy Policy link:** Hosted HTTPS URL to `privacy-policy.html`
    - **Publish status:** Click **Publish App** before Play Store review *(if left in "Testing", external Play reviewers get `Access blocked: App hasn't completed Google verification`!).*
 3. Create **Web Application OAuth 2.0 Client ID** *(used by Supabase Auth)*:
    - **Name:** `NaukriNext Supabase Web Auth`

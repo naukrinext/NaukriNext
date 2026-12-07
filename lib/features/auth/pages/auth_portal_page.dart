@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
+import '../../../core/config/app_contact_config.dart';
 import '../../../core/providers/supabase_providers.dart';
 import '../../../core/security/security_validators.dart';
 import '../../../core/ui/app_messenger.dart';
@@ -525,6 +526,11 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
                         : 'Sign in with Google',
                   ),
                 ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Support & Privacy (${AppContactConfig.developerName}): ${AppContactConfig.supportEmail} · ${AppContactConfig.supportPhone}',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: NaukriColors.mutedText, fontSize: 11.5),
               ),
             ],
           ),

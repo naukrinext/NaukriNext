@@ -280,9 +280,9 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
   }
 
   Future<void> _checkFollowStatus() async {
+    final uid = ref.read(authControllerProvider).profile?.id;
+    if (uid == null || uid.isEmpty) return;
     final client = ref.read(supabaseClientProvider);
-    final uid = ref.read(authControllerProvider).profile?.id ?? client.auth.currentUser?.id;
-    if (uid == null) return;
     try {
       final results = await Future.wait<dynamic>([
         client.from('org_followers').select().eq('organization_id', widget.job.organizationId).eq('user_id', uid).maybeSingle(),

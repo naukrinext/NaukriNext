@@ -98,10 +98,13 @@ class FcmTokenService {
       if (Firebase.apps.isEmpty) return;
 
       final messaging = FirebaseMessaging.instance;
+      // FCM v1 token endpoint requires the FCM registration token rather than FID.
+      // ignore: deprecated_member_use
       final token = await messaging.getToken();
       await FcmTokenService(client).registerToken(token, appVersion: appVersion);
 
       await _refreshSub?.cancel();
+      // ignore: deprecated_member_use
       _refreshSub = messaging.onTokenRefresh.listen((newToken) {
         if (client.auth.currentUser != null) {
           unawaited(FcmTokenService(client).registerToken(newToken, appVersion: appVersion));
@@ -151,6 +154,7 @@ class FcmTokenService {
 
     if (!kIsWeb && Firebase.apps.isNotEmpty) {
       try {
+        // ignore: deprecated_member_use
         await FirebaseMessaging.instance.deleteToken();
       } catch (_) {}
     }
