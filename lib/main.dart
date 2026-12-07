@@ -6,6 +6,7 @@ import 'app/router.dart';
 import 'app/theme/naukri_theme.dart';
 import 'core/cache/local_cache.dart';
 import 'core/config/supabase_config.dart';
+import 'core/ui/app_messenger.dart';
 import 'core/utils/web_platform.dart';
 
 Future<void> main() async {
@@ -33,6 +34,7 @@ class NaukriNextApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'NaukriNext · Jobs, Resdex & Hiring Suite',
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: rootScaffoldMessengerKey,
       theme: NaukriTheme.light,
       routerConfig: router,
     );

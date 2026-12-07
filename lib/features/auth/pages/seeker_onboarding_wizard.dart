@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
 import '../../../core/security/security_validators.dart';
+import '../../../core/ui/app_messenger.dart';
 import '../../../shared/services/resume_smart_parser.dart';
 import '../../../shared/widgets/naukri_pickers.dart';
 import '../../../shared/widgets/naukri_widgets.dart';
@@ -57,32 +58,28 @@ class _SeekerOnboardingWizardState extends ConsumerState<SeekerOnboardingWizard>
   }
 
   Future<void> _pickAndUploadResume() async {
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['pdf', 'doc', 'docx', 'txt'],
-    );
-    if (file == null) return;
-    final bytes = await file.readAsBytes();
-    final check = SecurityValidators.validateUploadFile(
-      fileName: file.name,
-      bytes: bytes,
-      kind: UploadKind.resume,
-    );
-    if (!check.isValid) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(check.error!), backgroundColor: NaukriColors.rose),
-        );
-      }
-      return;
-    }
-
     final client = ref.read(supabaseClientProvider);
     final uid = client.auth.currentUser?.id;
     if (uid == null) return;
 
     setState(() => _saving = true);
     try {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'doc', 'docx', 'txt'],
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      final check = SecurityValidators.validateUploadFile(
+        fileName: file.name,
+        bytes: bytes,
+        kind: UploadKind.resume,
+      );
+      if (!check.isValid) {
+        showAppSnackBar(check.error ?? 'Invalid resume file.', isError: true);
+        return;
+      }
+
       final tax = ref.read(taxonomyProvider).value;
       // Extract & store full sections into profile FIRST, compress toward ~30 KB, then upload.
       final res = await ref.read(seekerRepositoryProvider).uploadResume(
@@ -127,20 +124,14 @@ class _SeekerOnboardingWizardState extends ConsumerState<SeekerOnboardingWizard>
             _headlineCtrl.text = parsed.headline!;
           }
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Extracted & saved to profile (${parsed.skills.length} skills, '
-              '${parsed.experiences.length} exp, ${parsed.projects.length} projects, '
-              '${parsed.educations.length} studies) · Compressed $compLabel',
-            ),
-          ),
+        showAppSnackBar(
+          'Extracted & saved to profile (${parsed.skills.length} skills, '
+          '${parsed.experiences.length} exp, ${parsed.projects.length} projects, '
+          '${parsed.educations.length} studies) · Compressed $compLabel',
         );
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Upload error: $e')));
-      }
+      showAppSnackBar('Upload error: $e', isError: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -183,11 +174,12 @@ class _SeekerOnboardingWizardState extends ConsumerState<SeekerOnboardingWizard>
         cityCatalog: {...cityCatalog, ...(tax?.cities ?? const [])}.toList(),
       );
 
-      if (resumeId != null) {
+      final ownerUid = ref.read(supabaseClientProvider).auth.currentUser?.id;
+      if (resumeId != null && ownerUid != null) {
         try {
           await ref.read(supabaseClientProvider).from('candidate_resumes').update({
             'parsed_json': parsed.toParsedJson(),
-          }).eq('id', resumeId);
+          }).eq('id', resumeId).eq('user_id', ownerUid);
         } catch (_) {}
       }
 
@@ -241,10 +233,14 @@ class _SeekerOnboardingWizardState extends ConsumerState<SeekerOnboardingWizard>
   }
 
   Future<void> _finishOnboarding() async {
-    setState(() => _saving = true);
     final client = ref.read(supabaseClientProvider);
     final uid = client.auth.currentUser?.id;
-    if (uid == null) return;
+    if (uid == null) {
+      showAppSnackBar('Session expired. Please sign in again.', isError: true);
+      if (mounted) context.go('/auth');
+      return;
+    }
+    setState(() => _saving = true);
 
     try {
       if (_phoneCtrl.text.trim().isNotEmpty) {
@@ -326,6 +322,14 @@ class _SeekerOnboardingWizardState extends ConsumerState<SeekerOnboardingWizard>
                   : 'Skip for now',
             ),
           ),
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: () async {
+              await ref.read(authControllerProvider.notifier).signOut();
+              if (context.mounted) context.go('/auth');
+            },
+            icon: const Icon(LucideIcons.logOut, size: 18),
+          ),
         ],
       ),
       body: Center(
@@ -353,8 +357,16 @@ class _SeekerOnboardingWizardState extends ConsumerState<SeekerOnboardingWizard>
                       const SizedBox(height: 14),
                       SegmentedButton<String>(
                         segments: const [
-                          ButtonSegment(value: 'experienced', label: Text('Experienced Professional'), icon: Icon(LucideIcons.briefcase, size: 16)),
-                          ButtonSegment(value: 'fresher', label: Text('Fresher / Campus Student'), icon: Icon(LucideIcons.graduationCap, size: 16)),
+                          ButtonSegment(
+                            value: 'experienced',
+                            label: FittedBox(fit: BoxFit.scaleDown, child: Text('Experienced Pro', maxLines: 1)),
+                            icon: Icon(LucideIcons.briefcase, size: 16),
+                          ),
+                          ButtonSegment(
+                            value: 'fresher',
+                            label: FittedBox(fit: BoxFit.scaleDown, child: Text('Fresher / Campus', maxLines: 1)),
+                            icon: Icon(LucideIcons.graduationCap, size: 16),
+                          ),
                         ],
                         selected: {_workStatus},
                         onSelectionChanged: (s) => setState(() => _workStatus = s.first),
@@ -445,22 +457,28 @@ class _SeekerOnboardingWizardState extends ConsumerState<SeekerOnboardingWizard>
                       TextField(controller: _headlineCtrl, decoration: const InputDecoration(labelText: 'Resume Headline (e.g. Senior Flutter & Supabase Engineer)')),
                       const SizedBox(height: 12),
                       if (_workStatus == 'experienced') ...[
-                        Row(
-                          children: [
-                            Expanded(child: TextField(controller: _designationCtrl, decoration: const InputDecoration(labelText: 'Current Designation'))),
-                            const SizedBox(width: 12),
-                            Expanded(child: TextField(controller: _companyCtrl, decoration: const InputDecoration(labelText: 'Current Company'))),
-                          ],
+                        LayoutBuilder(
+                          builder: (ctx, c) {
+                            final f1 = TextField(controller: _designationCtrl, decoration: const InputDecoration(labelText: 'Current Designation'));
+                            final f2 = TextField(controller: _companyCtrl, decoration: const InputDecoration(labelText: 'Current Company'));
+                            if (c.maxWidth < 460) {
+                              return Column(children: [f1, const SizedBox(height: 12), f2]);
+                            }
+                            return Row(children: [Expanded(child: f1), const SizedBox(width: 12), Expanded(child: f2)]);
+                          },
                         ),
                         const SizedBox(height: 12),
                         Text('Total Experience: ${_expYears.toInt()} Years', style: const TextStyle(fontWeight: FontWeight.w600)),
                         Slider(value: _expYears, min: 0, max: 25, divisions: 25, onChanged: (v) => setState(() => _expYears = v)),
-                        Row(
-                          children: [
-                            Expanded(child: TextField(controller: _currentCtcCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Current Annual CTC (INR)'))),
-                            const SizedBox(width: 12),
-                            Expanded(child: TextField(controller: _expectedCtcCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Expected Annual CTC (INR)'))),
-                          ],
+                        LayoutBuilder(
+                          builder: (ctx, c) {
+                            final f1 = TextField(controller: _currentCtcCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Current Annual CTC (INR)'));
+                            final f2 = TextField(controller: _expectedCtcCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Expected Annual CTC (INR)'));
+                            if (c.maxWidth < 460) {
+                              return Column(children: [f1, const SizedBox(height: 12), f2]);
+                            }
+                            return Row(children: [Expanded(child: f1), const SizedBox(width: 12), Expanded(child: f2)]);
+                          },
                         ),
                         const SizedBox(height: 12),
                         NaukriSelectField<int>(

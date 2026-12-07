@@ -236,7 +236,7 @@ class _JobSearchPageState extends ConsumerState<JobSearchPage> {
         ),
       ),
     );
-    nameCtrl.dispose();
+    disposeAfterDialogTransition([nameCtrl]);
   }
 
   void _openMobileFiltersSheet() {

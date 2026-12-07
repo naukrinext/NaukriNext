@@ -8,6 +8,22 @@ import '../models/user_models.dart';
 class ResumePdfService {
   const ResumePdfService._();
 
+  static String _pdfSafe(String raw) {
+    // Standard Helvetica PDF Type1 font supports WinAnsi/Latin-1; normalize common Unicode
+    // punctuation and replace unsupported glyphs (e.g., emojis) to prevent doc.save crashes.
+    return raw
+        .replaceAll('—', '-')
+        .replaceAll('–', '-')
+        .replaceAll('•', '*')
+        .replaceAll('₹', 'Rs.')
+        .replaceAll('·', '|')
+        .replaceAll('’', "'")
+        .replaceAll('‘', "'")
+        .replaceAll('“', '"')
+        .replaceAll('”', '"')
+        .replaceAll(RegExp(r'[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]'), '');
+  }
+
   static Future<Uint8List> buildAtsResumePdf({
     required AppProfile account,
     required CandidateProfile profile,
@@ -25,19 +41,19 @@ class ResumePdfService {
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
         build: (_) => [
-          pw.Text(account.fullName.toUpperCase(), style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold, color: accent)),
+          pw.Text(_pdfSafe(account.fullName).toUpperCase(), style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold, color: accent)),
           if (profile.headline.isNotEmpty) ...[
             pw.SizedBox(height: 4),
-            pw.Text(profile.headline, style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700)),
+            pw.Text(_pdfSafe(profile.headline), style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700)),
           ],
           pw.SizedBox(height: 6),
           pw.Text(
-            [
+            _pdfSafe([
               account.email,
               if (account.phone != null && account.phone!.isNotEmpty) account.phone!,
               if (profile.currentCityName.isNotEmpty) profile.currentCityName,
               'Notice: ${profile.noticePeriodDays}d',
-            ].join('  |  '),
+            ].join('  |  ')),
             style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700),
           ),
           pw.Divider(color: accent, thickness: 1.2),
@@ -46,7 +62,7 @@ class ResumePdfService {
             pw.SizedBox(height: 8),
             pw.Text('PROFESSIONAL SUMMARY', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: accent)),
             pw.SizedBox(height: 4),
-            pw.Text(profile.summary, style: const pw.TextStyle(fontSize: 10, lineSpacing: 2)),
+            pw.Text(_pdfSafe(profile.summary), style: const pw.TextStyle(fontSize: 10, lineSpacing: 2)),
           ],
 
           if (skills.isNotEmpty) ...[
@@ -54,7 +70,7 @@ class ResumePdfService {
             pw.Text('CORE SKILLS', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: accent)),
             pw.SizedBox(height: 4),
             pw.Text(
-              skills.map((s) => s.isVerifiedBadge ? '${s.skillName} (Verified)' : s.skillName).join('  •  '),
+              _pdfSafe(skills.map((s) => s.isVerifiedBadge ? '${s.skillName} (Verified)' : s.skillName).join('  *  ')),
               style: const pw.TextStyle(fontSize: 10),
             ),
           ],
@@ -70,8 +86,15 @@ class ResumePdfService {
                     children: [
                       pw.Row(
                         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
                         children: [
-                          pw.Text('${e.designation} — ${e.companyName}', style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold)),
+                          pw.Expanded(
+                            child: pw.Text(
+                              _pdfSafe('${e.designation} - ${e.companyName}'),
+                              style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold),
+                            ),
+                          ),
+                          pw.SizedBox(width: 8),
                           pw.Text(
                             '${e.startDate.year} - ${e.isCurrent ? "Present" : (e.endDate?.year.toString() ?? "")}',
                             style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.grey600),
@@ -81,7 +104,7 @@ class ResumePdfService {
                       if (e.description.isNotEmpty)
                         pw.Padding(
                           padding: const pw.EdgeInsets.only(top: 3),
-                          child: pw.Text(e.description, style: const pw.TextStyle(fontSize: 9.5, lineSpacing: 1.8)),
+                          child: pw.Text(_pdfSafe(e.description), style: const pw.TextStyle(fontSize: 9.5, lineSpacing: 1.8)),
                         ),
                     ],
                   ),
@@ -97,8 +120,8 @@ class ResumePdfService {
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
-                      pw.Text('${p.title}${p.roleName.isNotEmpty ? " (${p.roleName})" : ""}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
-                      if (p.description.isNotEmpty) pw.Text(p.description, style: const pw.TextStyle(fontSize: 9.5)),
+                      pw.Text(_pdfSafe('${p.title}${p.roleName.isNotEmpty ? " (${p.roleName})" : ""}'), style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                      if (p.description.isNotEmpty) pw.Text(_pdfSafe(p.description), style: const pw.TextStyle(fontSize: 9.5)),
                     ],
                   ),
                 )),
@@ -112,9 +135,13 @@ class ResumePdfService {
                   padding: const pw.EdgeInsets.only(bottom: 4),
                   child: pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
-                      pw.Text('${ed.degreeName} ${ed.specialization} · ${ed.instituteName}', style: const pw.TextStyle(fontSize: 9.8)),
-                      pw.Text('${ed.passingYear ?? ""} ${ed.gradeValue}', style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700)),
+                      pw.Expanded(
+                        child: pw.Text(_pdfSafe('${ed.degreeName} ${ed.specialization} | ${ed.instituteName}'), style: const pw.TextStyle(fontSize: 9.8)),
+                      ),
+                      pw.SizedBox(width: 8),
+                      pw.Text(_pdfSafe('${ed.passingYear ?? ""} ${ed.gradeValue}'), style: const pw.TextStyle(fontSize: 9.5, color: PdfColors.grey700)),
                     ],
                   ),
                 )),

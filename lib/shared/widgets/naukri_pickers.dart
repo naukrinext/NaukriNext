@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../app/theme/breakpoints.dart';
 import '../../app/theme/naukri_colors.dart';
+import '../../core/ui/app_messenger.dart';
 import 'naukri_motion.dart';
 
 class NaukriSelectOption<T> {
@@ -411,9 +412,7 @@ class NaukriMultiSelectField extends StatelessWidget {
                   chosen.removeAt(existingIdx);
                 } else {
                   if (maxSelections != null && chosen.length >= maxSelections!) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(content: Text('Maximum $maxSelections items allowed')),
-                    );
+                    showAppSnackBar('Maximum $maxSelections items allowed', fallbackContext: ctx);
                     return;
                   }
                   chosen.add(val);
@@ -768,8 +767,9 @@ class NaukriMonthYearField extends StatelessWidget {
   }
 }
 
-/// Standardized crisp Naukri modal frame handling responsive width, loading & safe error feedback.
-class NaukriFormDialog extends StatelessWidget {
+/// Standardized crisp Naukri modal frame handling responsive width, loading,
+/// safe focus teardown, and lifecycle-coupled controller disposal.
+class NaukriFormDialog extends StatefulWidget {
   const NaukriFormDialog({
     super.key,
     required this.title,
@@ -779,6 +779,7 @@ class NaukriFormDialog extends StatelessWidget {
     this.subtitle,
     this.saving = false,
     this.maxWidth = 540,
+    this.managedDisposables = const [],
   });
 
   final String title;
@@ -788,13 +789,32 @@ class NaukriFormDialog extends StatelessWidget {
   final VoidCallback? onSave;
   final bool saving;
   final double maxWidth;
+  final List<ChangeNotifier> managedDisposables;
+
+  @override
+  State<NaukriFormDialog> createState() => _NaukriFormDialogState();
+}
+
+class _NaukriFormDialogState extends State<NaukriFormDialog> {
+  @override
+  void dispose() {
+    for (final d in widget.managedDisposables) {
+      d.dispose();
+    }
+    super.dispose();
+  }
+
+  void _close() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.of(context).pop();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: MediaQuery.of(context).size.height * 0.88),
+        constraints: BoxConstraints(maxWidth: widget.maxWidth, maxHeight: MediaQuery.sizeOf(context).height * 0.88),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -808,17 +828,17 @@ class NaukriFormDialog extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: NaukriColors.navyInk)),
-                        if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        Text(widget.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: NaukriColors.navyInk)),
+                        if (widget.subtitle != null && widget.subtitle!.isNotEmpty) ...[
                           const SizedBox(height: 3),
-                          Text(subtitle!, style: const TextStyle(fontSize: 12, color: NaukriColors.mutedText)),
+                          Text(widget.subtitle!, style: const TextStyle(fontSize: 12, color: NaukriColors.mutedText)),
                         ],
                       ],
                     ),
                   ),
                   IconButton(
                     icon: const Icon(LucideIcons.x, size: 18, color: NaukriColors.mutedText),
-                    onPressed: saving ? null : () => Navigator.pop(context),
+                    onPressed: widget.saving ? null : _close,
                   ),
                 ],
               ),
@@ -827,7 +847,7 @@ class NaukriFormDialog extends StatelessWidget {
             Flexible(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                child: child,
+                child: widget.child,
               ),
             ),
             const Divider(height: 1),
@@ -837,15 +857,15 @@ class NaukriFormDialog extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   TextButton(
-                    onPressed: saving ? null : () => Navigator.pop(context),
+                    onPressed: widget.saving ? null : _close,
                     child: const Text('Cancel'),
                   ),
                   const SizedBox(width: 10),
                   FilledButton(
-                    onPressed: saving ? null : onSave,
-                    child: saving
+                    onPressed: widget.saving ? null : widget.onSave,
+                    child: widget.saving
                         ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : Text(primaryLabel),
+                        : Text(widget.primaryLabel),
                   ),
                 ],
               ),
@@ -855,4 +875,17 @@ class NaukriFormDialog extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Defers disposal of dialog-scoped controllers until after the modal route
+/// finishes its exit transition so closing animations never touch disposed
+/// `TextEditingController`s or `FocusNode`s.
+void disposeAfterDialogTransition(Iterable<ChangeNotifier> disposables) {
+  final items = disposables.toList(growable: false);
+  if (items.isEmpty) return;
+  Future<void>.delayed(const Duration(milliseconds: 350), () {
+    for (final item in items) {
+      item.dispose();
+    }
+  });
 }

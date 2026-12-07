@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../shared/models/user_models.dart';
 import '../../shared/models/job_models.dart';
 import '../cache/local_cache.dart';
+import '../services/fcm_token_service.dart';
 
 final supabaseClientProvider = Provider<SupabaseClient>((ref) {
   return Supabase.instance.client;
@@ -94,7 +95,7 @@ class AuthController extends Notifier<AuthSessionState> {
     final roles = List<String>.from((boot['roles'] as List? ?? const []).map((e) => e.toString()));
     if (roles.isEmpty) roles.add('seeker');
 
-    final fallbackIntent = user.userMetadata?['role_intent']?.toString();
+    final fallbackIntent = (user.userMetadata?['requested_role'] ?? user.userMetadata?['role_intent'])?.toString();
     final safeFallbackRole = fallbackIntent == 'recruiter' ? 'recruiter' : 'seeker';
 
     final profile = profMap != null
@@ -159,7 +160,7 @@ class AuthController extends Notifier<AuthSessionState> {
       state = _parseBootstrapState(user, boot);
     } catch (_) {
       if (user != null && state.profile == null) {
-        final intent = user.userMetadata?['role_intent']?.toString();
+        final intent = (user.userMetadata?['requested_role'] ?? user.userMetadata?['role_intent'])?.toString();
         final safeRole = intent == 'recruiter' ? 'recruiter' : 'seeker';
         state = AuthSessionState(
           isLoading: false,
@@ -181,6 +182,9 @@ class AuthController extends Notifier<AuthSessionState> {
   Future<void> signOut() async {
     final client = ref.read(supabaseClientProvider);
     final prevUid = state.profile?.id ?? client.auth.currentUser?.id;
+    try {
+      await FcmTokenService(client).unregisterToken();
+    } catch (_) {}
     state = AuthSessionState(isLoading: false, featureFlags: state.featureFlags);
     await LocalAppCache.clearUser(prevUid);
     await client.auth.signOut();

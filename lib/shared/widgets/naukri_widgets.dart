@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../app/theme/breakpoints.dart';
 import '../../app/theme/naukri_colors.dart';
 import '../../core/providers/supabase_providers.dart';
+import '../../core/ui/app_messenger.dart';
 import '../../core/utils/formatters.dart';
 import '../../shared/models/job_models.dart';
 import '../../shared/models/user_models.dart';
@@ -1399,6 +1400,28 @@ class _AccountMenuButton extends ConsumerWidget {
           if (!confirmed) return;
           await ref.read(authControllerProvider.notifier).signOut();
           if (context.mounted) context.go('/auth');
+        } else if (val == 'delete_account') {
+          final confirmed = await showNaukriConfirmDialog(
+            context,
+            title: 'Permanently Delete Account?',
+            message:
+                'This permanently erases your account, resumes, profile details, and personal data. This cannot be undone.',
+            confirmLabel: 'Delete Account',
+            destructive: true,
+            icon: LucideIcons.userX,
+          );
+          if (!confirmed) return;
+          try {
+            final resp = await ref.read(supabaseClientProvider).functions.invoke('delete-my-account', body: {'confirm': true});
+            if (resp.status >= 400) {
+              throw Exception((resp.data is Map ? resp.data['error'] : null) ?? 'Account deletion failed');
+            }
+            await ref.read(authControllerProvider.notifier).signOut();
+            showAppSnackBar('Your account has been permanently deleted.');
+            if (context.mounted) context.go('/auth');
+          } catch (e) {
+            showAppSnackBar('Could not delete account: $e', isError: true);
+          }
         } else if (val.startsWith('/')) {
           context.go(val);
         }
@@ -1421,6 +1444,8 @@ class _AccountMenuButton extends ConsumerWidget {
           const PopupMenuItem(value: '/seeker/inbox', child: ListTile(leading: Icon(LucideIcons.mailCheck, size: 18), title: Text('Inbox & Following'), dense: true)),
         ],
         const PopupMenuDivider(),
+        if (!isAdmin)
+          const PopupMenuItem(value: 'delete_account', child: ListTile(leading: Icon(LucideIcons.userX, size: 18, color: NaukriColors.rose), title: Text('Delete Account', style: TextStyle(color: NaukriColors.rose)), dense: true)),
         const PopupMenuItem(value: 'sign_out', child: ListTile(leading: Icon(LucideIcons.logOut, size: 18, color: NaukriColors.rose), title: Text('Sign Out', style: TextStyle(color: NaukriColors.rose)), dense: true)),
       ],
     );

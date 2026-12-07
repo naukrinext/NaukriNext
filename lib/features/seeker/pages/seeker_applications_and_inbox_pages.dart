@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
+import '../../../core/ui/app_messenger.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/models/job_models.dart';
 import '../../../shared/models/resdex_models.dart';
@@ -219,12 +220,12 @@ class _SeekerApplicationsPageState extends ConsumerState<SeekerApplicationsPage>
                                             destructive: true,
                                           );
                                           if (!ok) return;
-                                          await ref.read(seekerRepositoryProvider).withdrawApplication(a.id);
-                                          ref.invalidate(seekerApplicationsProvider);
-                                          if (context.mounted) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              SnackBar(content: Text('Application withdrawn for ${a.jobTitle}.')),
-                                            );
+                                          try {
+                                            await ref.read(seekerRepositoryProvider).withdrawApplication(a.id);
+                                            ref.invalidate(seekerApplicationsProvider);
+                                            showAppSnackBar('Application withdrawn for ${a.jobTitle}.');
+                                          } catch (e) {
+                                            showAppSnackBar('Could not withdraw application: $e', isError: true);
                                           }
                                         },
                                         child: const Text('Withdraw', style: TextStyle(color: NaukriColors.rose)),
@@ -895,12 +896,27 @@ class _SeekerChatTab extends ConsumerStatefulWidget {
 class _SeekerChatTabState extends ConsumerState<_SeekerChatTab> {
   ConversationItem? _selectedConv;
   bool _mobileShowThread = false;
+  bool _sendingMsg = false;
   final _msgCtrl = TextEditingController();
 
   @override
   void dispose() {
     _msgCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _sendMessage(int convId) async {
+    final text = _msgCtrl.text.trim();
+    if (text.isEmpty || _sendingMsg) return;
+    setState(() => _sendingMsg = true);
+    try {
+      await ref.read(seekerRepositoryProvider).sendChatMessage(convId, text);
+      if (mounted) _msgCtrl.clear();
+    } catch (e) {
+      showAppSnackBar('Failed to send message: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _sendingMsg = false);
+    }
   }
 
   @override
@@ -958,6 +974,9 @@ class _SeekerChatTabState extends ConsumerState<_SeekerChatTab> {
                     child: StreamBuilder<List<ChatMessageItem>>(
                       stream: ref.read(seekerRepositoryProvider).streamMessages(_selectedConv!.id),
                       builder: (_, snap) {
+                        if (snap.hasError) {
+                          return Center(child: Text('Could not load chat messages: ${snap.error}'));
+                        }
                         final msgs = snap.data ?? const [];
                         return ListView.builder(
                           padding: const EdgeInsets.all(14),
@@ -1007,20 +1026,14 @@ class _SeekerChatTabState extends ConsumerState<_SeekerChatTab> {
                           child: TextField(
                             controller: _msgCtrl,
                             decoration: const InputDecoration(hintText: 'Write a message...'),
-                            onSubmitted: (_) async {
-                              await ref.read(seekerRepositoryProvider).sendChatMessage(_selectedConv!.id, _msgCtrl.text);
-                              _msgCtrl.clear();
-                            },
+                            onSubmitted: (_) => _sendMessage(_selectedConv!.id),
                           ),
                         ),
                         const SizedBox(width: 8),
                         FilledButton.icon(
-                          onPressed: () async {
-                            await ref.read(seekerRepositoryProvider).sendChatMessage(_selectedConv!.id, _msgCtrl.text);
-                            _msgCtrl.clear();
-                          },
+                          onPressed: _sendingMsg ? null : () => _sendMessage(_selectedConv!.id),
                           icon: const Icon(LucideIcons.send, size: 15),
-                          label: const Text('Send'),
+                          label: Text(_sendingMsg ? '...' : 'Send'),
                         ),
                       ],
                     ),

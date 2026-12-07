@@ -252,10 +252,7 @@ class _AdminCommsEnginePageState extends ConsumerState<AdminCommsEnginePage> wit
       await ref.read(adminRepositoryProvider).saveSystemSetting('comms_templates', {'items': list}, description: 'Omnichannel & DLT Templates');
       ref.invalidate(adminSystemSettingProvider('comms_templates'));
     }
-    nameCtrl.dispose();
-    dltCtrl.dispose();
-    peCtrl.dispose();
-    bodyCtrl.dispose();
+    disposeAfterDialogTransition([nameCtrl, dltCtrl, peCtrl, bodyCtrl]);
   }
 
   Future<void> _addSuppressionOrAbDialog(String settingKey, String title, String labelA, String labelB) async {
@@ -288,8 +285,7 @@ class _AdminCommsEnginePageState extends ConsumerState<AdminCommsEnginePage> wit
       await ref.read(adminRepositoryProvider).saveSystemSetting(settingKey, {...cur, 'items': items});
       ref.invalidate(adminSystemSettingProvider(settingKey));
     }
-    aCtrl.dispose();
-    bCtrl.dispose();
+    disposeAfterDialogTransition([aCtrl, bCtrl]);
   }
 
   @override
@@ -583,9 +579,7 @@ class _AdminRbacSecurityPageState extends ConsumerState<AdminRbacSecurityPage> w
       ref.invalidate(adminSystemSettingProvider('maker_checker_queue'));
       ref.invalidate(adminAuditLogsProvider);
     }
-    targetCtrl.dispose();
-    valCtrl.dispose();
-    reasonCtrl.dispose();
+    disposeAfterDialogTransition([targetCtrl, valCtrl, reasonCtrl]);
   }
 
   @override

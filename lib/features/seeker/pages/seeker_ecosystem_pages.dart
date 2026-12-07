@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
+import '../../../core/ui/app_messenger.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/models/job_models.dart';
 import '../../../shared/models/resdex_models.dart';
@@ -459,14 +460,21 @@ class _CompanyInspector extends ConsumerWidget {
                                             context.go('/auth');
                                             return;
                                           }
-                                          await ref.read(seekerRepositoryProvider).requestReferral(
-                                                orgId: o.id,
-                                                referrerUserId: rp['user_id'].toString(),
-                                                pitch: 'Hi! Would love a referral for open roles matching my profile.',
-                                              );
-                                          ref.invalidate(seekerMyReferralRequestsProvider);
-                                          if (context.mounted) {
-                                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Referral pitch sent!')));
+                                          final refUid = rp['user_id']?.toString() ?? '';
+                                          if (refUid.isEmpty) {
+                                            showAppSnackBar('Referrer details unavailable.', isError: true);
+                                            return;
+                                          }
+                                          try {
+                                            await ref.read(seekerRepositoryProvider).requestReferral(
+                                                  orgId: o.id,
+                                                  referrerUserId: refUid,
+                                                  pitch: 'Hi! Would love a referral for open roles matching my profile.',
+                                                );
+                                            ref.invalidate(seekerMyReferralRequestsProvider);
+                                            showAppSnackBar('Referral pitch sent!');
+                                          } catch (e) {
+                                            showAppSnackBar('Could not send referral request: $e', isError: true);
                                           }
                                         },
                                         child: const Text('Request Referral'),
@@ -487,41 +495,54 @@ class _CompanyInspector extends ConsumerWidget {
     final prosCtrl = TextEditingController();
     final consCtrl = TextEditingController();
     double rating = 4;
+    bool saving = false;
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => AlertDialog(
-          title: const Text('Add Company Review'),
-          content: Column(
+        builder: (ctx, setS) => NaukriFormDialog(
+          title: 'Add Company Review',
+          primaryLabel: 'Publish',
+          saving: saving,
+          maxWidth: 460,
+          managedDisposables: [roleCtrl, prosCtrl, consCtrl],
+          onSave: () async {
+            if (prosCtrl.text.trim().isEmpty || consCtrl.text.trim().isEmpty) {
+              showAppSnackBar('Please share both Pros and Cons.', isError: true, fallbackContext: ctx);
+              return;
+            }
+            setS(() => saving = true);
+            try {
+              await ref.read(seekerRepositoryProvider).submitCompanyReview({
+                'organization_id': orgId,
+                'role_title': roleCtrl.text.trim(),
+                'overall_rating': rating,
+                'pros': prosCtrl.text.trim(),
+                'cons': consCtrl.text.trim(),
+              });
+              if (ctx.mounted) {
+                FocusScope.of(ctx).unfocus();
+                Navigator.pop(ctx);
+              }
+              ref.invalidate(seekerCompanyDetailsProvider(orgId));
+              ref.invalidate(seekerCompaniesProvider);
+              showAppSnackBar('Company review submitted!');
+            } catch (e) {
+              if (ctx.mounted) setS(() => saving = false);
+              showAppSnackBar('Failed to publish review: $e', isError: true);
+            }
+          },
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(controller: roleCtrl, decoration: const InputDecoration(labelText: 'Your Role')),
               const SizedBox(height: 8),
               Text('Rating: ${rating.toStringAsFixed(1)} ★'),
               Slider(value: rating, min: 1, max: 5, divisions: 8, onChanged: (v) => setS(() => rating = v)),
-              TextField(controller: prosCtrl, decoration: const InputDecoration(labelText: 'What you liked (Pros)')),
+              TextField(controller: prosCtrl, decoration: const InputDecoration(labelText: 'What you liked (Pros) *')),
               const SizedBox(height: 8),
-              TextField(controller: consCtrl, decoration: const InputDecoration(labelText: 'Areas to improve (Cons)')),
+              TextField(controller: consCtrl, decoration: const InputDecoration(labelText: 'Areas to improve (Cons) *')),
             ],
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () async {
-                await ref.read(seekerRepositoryProvider).submitCompanyReview({
-                  'organization_id': orgId,
-                  'role_title': roleCtrl.text.trim(),
-                  'overall_rating': rating,
-                  'pros': prosCtrl.text.trim(),
-                  'cons': consCtrl.text.trim(),
-                });
-                if (ctx.mounted) Navigator.pop(ctx);
-                ref.invalidate(seekerCompanyDetailsProvider(orgId));
-                ref.invalidate(seekerCompaniesProvider);
-              },
-              child: const Text('Publish'),
-            ),
-          ],
         ),
       ),
     );
@@ -530,35 +551,50 @@ class _CompanyInspector extends ConsumerWidget {
   Future<void> _openAddSalaryDialog(BuildContext context, WidgetRef ref, int orgId) async {
     final roleCtrl = TextEditingController();
     final ctcCtrl = TextEditingController();
+    bool saving = false;
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Share Anonymous Salary'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: roleCtrl, decoration: const InputDecoration(labelText: 'Role Title')),
-            const SizedBox(height: 8),
-            TextField(controller: ctcCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Annual Total CTC (INR)')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () async {
-              final amt = num.tryParse(ctcCtrl.text.trim()) ?? 0;
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => NaukriFormDialog(
+          title: 'Share Anonymous Salary',
+          primaryLabel: 'Submit',
+          saving: saving,
+          maxWidth: 440,
+          managedDisposables: [roleCtrl, ctcCtrl],
+          onSave: () async {
+            final amt = num.tryParse(ctcCtrl.text.trim()) ?? 0;
+            if (roleCtrl.text.trim().isEmpty || amt <= 0) {
+              showAppSnackBar('Enter a valid role title and CTC.', isError: true, fallbackContext: ctx);
+              return;
+            }
+            setS(() => saving = true);
+            try {
               await ref.read(seekerRepositoryProvider).submitCompanySalary({
                 'organization_id': orgId,
                 'role_title': roleCtrl.text.trim(),
                 'fixed_ctc': amt,
                 'total_ctc': amt,
               });
-              if (ctx.mounted) Navigator.pop(ctx);
+              if (ctx.mounted) {
+                FocusScope.of(ctx).unfocus();
+                Navigator.pop(ctx);
+              }
               ref.invalidate(seekerCompanyDetailsProvider(orgId));
-            },
-            child: const Text('Submit'),
+              showAppSnackBar('Anonymous salary submitted!');
+            } catch (e) {
+              if (ctx.mounted) setS(() => saving = false);
+              showAppSnackBar('Failed to submit salary: $e', isError: true);
+            }
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: roleCtrl, decoration: const InputDecoration(labelText: 'Role Title *')),
+              const SizedBox(height: 8),
+              TextField(controller: ctcCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Annual Total CTC (INR) *')),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -567,36 +603,51 @@ class _CompanyInspector extends ConsumerWidget {
     final roleCtrl = TextEditingController();
     final sumCtrl = TextEditingController();
     final qCtrl = TextEditingController();
+    bool saving = false;
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Share Interview Questions'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: roleCtrl, decoration: const InputDecoration(labelText: 'Role Interviewed For')),
-            const SizedBox(height: 8),
-            TextField(controller: sumCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Process & Rounds Summary')),
-            const SizedBox(height: 8),
-            TextField(controller: qCtrl, decoration: const InputDecoration(labelText: 'Key Question Asked')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () async {
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => NaukriFormDialog(
+          title: 'Share Interview Questions',
+          primaryLabel: 'Submit',
+          saving: saving,
+          maxWidth: 460,
+          managedDisposables: [roleCtrl, sumCtrl, qCtrl],
+          onSave: () async {
+            if (roleCtrl.text.trim().isEmpty || sumCtrl.text.trim().isEmpty) {
+              showAppSnackBar('Role and process summary are required.', isError: true, fallbackContext: ctx);
+              return;
+            }
+            setS(() => saving = true);
+            try {
               await ref.read(seekerRepositoryProvider).submitInterviewExperience({
                 'organization_id': orgId,
                 'role_title': roleCtrl.text.trim(),
                 'process_summary': sumCtrl.text.trim(),
-                'questions_asked': [qCtrl.text.trim()],
+                'questions_asked': qCtrl.text.trim().isEmpty ? const <String>[] : [qCtrl.text.trim()],
               });
-              if (ctx.mounted) Navigator.pop(ctx);
+              if (ctx.mounted) {
+                FocusScope.of(ctx).unfocus();
+                Navigator.pop(ctx);
+              }
               ref.invalidate(seekerCompanyDetailsProvider(orgId));
-            },
-            child: const Text('Submit'),
+              showAppSnackBar('Interview experience shared!');
+            } catch (e) {
+              if (ctx.mounted) setS(() => saving = false);
+              showAppSnackBar('Failed to share interview experience: $e', isError: true);
+            }
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: roleCtrl, decoration: const InputDecoration(labelText: 'Role Interviewed For *')),
+              const SizedBox(height: 8),
+              TextField(controller: sumCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Process & Rounds Summary *')),
+              const SizedBox(height: 8),
+              TextField(controller: qCtrl, decoration: const InputDecoration(labelText: 'Key Question Asked')),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1046,6 +1097,7 @@ class _OfferVaultPageState extends ConsumerState<OfferVaultPage> {
           primaryLabel: 'Save Offer',
           saving: saving,
           maxWidth: 460,
+          managedDisposables: [compCtrl, roleCtrl, locCtrl, fixCtrl, varCtrl, bonusCtrl, esopCtrl],
           onSave: () async {
             if (compCtrl.text.trim().isEmpty || roleCtrl.text.trim().isEmpty) return;
             setS(() => saving = true);
@@ -1060,11 +1112,15 @@ class _OfferVaultPageState extends ConsumerState<OfferVaultPage> {
                 'esop_value': num.tryParse(esopCtrl.text) ?? 0,
                 'joining_date': joiningDate?.toIso8601String().split('T').first,
               });
+              if (ctx.mounted) {
+                FocusScope.of(ctx).unfocus();
+                Navigator.pop(ctx);
+              }
               ref.invalidate(seekerOffersProvider);
-              if (ctx.mounted) Navigator.pop(ctx);
+              showAppSnackBar('Offer saved to Vault!');
             } catch (e) {
               if (ctx.mounted) setS(() => saving = false);
-              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error saving offer: $e')));
+              showAppSnackBar('Error saving offer: $e', isError: true);
             }
           },
           child: Column(
@@ -1224,54 +1280,64 @@ class _OfferVaultPageState extends ConsumerState<OfferVaultPage> {
     final cityCtrl = TextEditingController(text: 'Bengaluru');
     final expCtrl = TextEditingController(text: '3');
     final ctcCtrl = TextEditingController(text: '2400000');
+    bool saving = false;
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => AlertDialog(
-          title: const Text('Contribute Anonymous Salary Benchmark'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                NaukriSelectField<int>(
-                  label: 'Company',
-                  value: selectedOrgId,
-                  options: companies.map((c) => NaukriSelectOption(value: c.id, label: c.name)).toList(),
-                  onChanged: (v) => setS(() => selectedOrgId = v ?? selectedOrgId),
-                ),
-                const SizedBox(height: 10),
-                TextField(controller: roleCtrl, decoration: const InputDecoration(labelText: 'Role Title *')),
-                const SizedBox(height: 10),
-                TextField(controller: cityCtrl, decoration: const InputDecoration(labelText: 'City')),
-                const SizedBox(height: 10),
-                TextField(controller: expCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Experience (Years)')),
-                const SizedBox(height: 10),
-                TextField(controller: ctcCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Total Annual CTC (INR) *')),
-              ],
-            ),
+        builder: (ctx, setS) => NaukriFormDialog(
+          title: 'Contribute Anonymous Salary Benchmark',
+          primaryLabel: 'Submit',
+          saving: saving,
+          maxWidth: 460,
+          managedDisposables: [roleCtrl, cityCtrl, expCtrl, ctcCtrl],
+          onSave: () async {
+            final ctc = num.tryParse(ctcCtrl.text.trim()) ?? 0;
+            if (roleCtrl.text.trim().isEmpty || ctc <= 0) {
+              showAppSnackBar('Role title and positive CTC are required.', isError: true, fallbackContext: ctx);
+              return;
+            }
+            setS(() => saving = true);
+            try {
+              await ref.read(seekerRepositoryProvider).submitCompanySalary({
+                'organization_id': selectedOrgId,
+                'role_title': roleCtrl.text.trim(),
+                'city': cityCtrl.text.trim().isEmpty ? 'Bengaluru' : cityCtrl.text.trim(),
+                'experience_years': num.tryParse(expCtrl.text.trim()) ?? 2.0,
+                'fixed_ctc': (ctc * 0.88).round(),
+                'variable_ctc': (ctc * 0.12).round(),
+                'total_ctc': ctc,
+              });
+              if (ctx.mounted) {
+                FocusScope.of(ctx).unfocus();
+                Navigator.pop(ctx);
+              }
+              ref.invalidate(seekerSalaryBenchmarksProvider);
+              ref.invalidate(seekerCompanyDetailsProvider(selectedOrgId));
+              showAppSnackBar('Salary benchmark submitted!');
+            } catch (e) {
+              if (ctx.mounted) setS(() => saving = false);
+              showAppSnackBar('Failed to submit benchmark: $e', isError: true);
+            }
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              NaukriSelectField<int>(
+                label: 'Company',
+                value: selectedOrgId,
+                options: companies.map((c) => NaukriSelectOption(value: c.id, label: c.name)).toList(),
+                onChanged: (v) => setS(() => selectedOrgId = v ?? selectedOrgId),
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: roleCtrl, decoration: const InputDecoration(labelText: 'Role Title *')),
+              const SizedBox(height: 10),
+              TextField(controller: cityCtrl, decoration: const InputDecoration(labelText: 'City')),
+              const SizedBox(height: 10),
+              TextField(controller: expCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Experience (Years)')),
+              const SizedBox(height: 10),
+              TextField(controller: ctcCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Total Annual CTC (INR) *')),
+            ],
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () async {
-                final ctc = num.tryParse(ctcCtrl.text.trim()) ?? 0;
-                if (roleCtrl.text.trim().isEmpty || ctc <= 0) return;
-                await ref.read(seekerRepositoryProvider).submitCompanySalary({
-                  'organization_id': selectedOrgId,
-                  'role_title': roleCtrl.text.trim(),
-                  'city': cityCtrl.text.trim().isEmpty ? 'Bengaluru' : cityCtrl.text.trim(),
-                  'experience_years': num.tryParse(expCtrl.text.trim()) ?? 2.0,
-                  'fixed_ctc': (ctc * 0.88).round(),
-                  'variable_ctc': (ctc * 0.12).round(),
-                  'total_ctc': ctc,
-                });
-                ref.invalidate(seekerSalaryBenchmarksProvider);
-                ref.invalidate(seekerCompanyDetailsProvider(selectedOrgId));
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
-              child: const Text('Submit'),
-            ),
-          ],
         ),
       ),
     );
@@ -1473,11 +1539,15 @@ class _CampusPathfinderPageState extends ConsumerState<CampusPathfinderPage> {
                           context.go('/auth');
                           return;
                         }
+                        if (_driveCodeCtrl.text.trim().isEmpty) {
+                          showAppSnackBar('Enter a Drive Code to check in.', isError: true);
+                          return;
+                        }
                         try {
                           final res = await ref.read(seekerRepositoryProvider).checkInQrDrive(_driveCodeCtrl.text);
-                          setState(() => _checkinResult = res);
+                          if (mounted) setState(() => _checkinResult = res);
                         } catch (e) {
-                          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                          showAppSnackBar('$e', isError: true);
                         }
                       },
                       child: const Text('Check In'),
@@ -1806,61 +1876,65 @@ Future<void> _openBecomeReferrerDialog(BuildContext context, WidgetRef ref, Orga
   final deptCtrl = TextEditingController(text: ((existing?['departments'] as List?) ?? const ['Engineering']).join(', '));
   int maxPerMonth = (existing?['max_referrals_month'] as num?)?.toInt() ?? 5;
   bool isActive = existing?['is_active'] != false;
+  bool saving = false;
   if (!context.mounted) return;
   await showDialog<void>(
     context: context,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setS) => AlertDialog(
-        title: Text('Referrer Opt-In · ${org.name}'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: desigCtrl, decoration: const InputDecoration(labelText: 'Your Role / Designation *')),
-              const SizedBox(height: 10),
-              TextField(controller: deptCtrl, decoration: const InputDecoration(labelText: 'Departments you refer for (comma-separated)')),
-              const SizedBox(height: 10),
-              NaukriSelectField<int>(
-                label: 'Monthly Referral Limit',
-                value: maxPerMonth,
-                options: const [
-                  NaukriSelectOption(value: 3, label: 'Up to 3 / month'),
-                  NaukriSelectOption(value: 5, label: 'Up to 5 / month'),
-                  NaukriSelectOption(value: 10, label: 'Up to 10 / month'),
-                ],
-                onChanged: (v) => setS(() => maxPerMonth = v ?? 5),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Visible for Referral Pitches', style: TextStyle(fontSize: 13)),
-                value: isActive,
-                onChanged: (v) => setS(() => isActive = v),
-              ),
-            ],
-          ),
+      builder: (ctx, setS) => NaukriFormDialog(
+        title: 'Referrer Opt-In · ${org.name}',
+        primaryLabel: 'Save Referrer Profile',
+        saving: saving,
+        maxWidth: 460,
+        managedDisposables: [desigCtrl, deptCtrl],
+        onSave: () async {
+          setS(() => saving = true);
+          try {
+            final depts = deptCtrl.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+            await ref.read(seekerRepositoryProvider).upsertMyReferralProfile(
+                  orgId: org.id,
+                  designation: desigCtrl.text.trim().isEmpty ? 'Employee' : desigCtrl.text.trim(),
+                  departments: depts.isEmpty ? const ['Engineering'] : depts,
+                  maxPerMonth: maxPerMonth,
+                  isActive: isActive,
+                );
+            if (ctx.mounted) {
+              FocusScope.of(ctx).unfocus();
+              Navigator.pop(ctx);
+            }
+            ref.invalidate(seekerMyReferralProfileProvider);
+            ref.invalidate(seekerCompanyDetailsProvider(org.id));
+            showAppSnackBar('Referral Exchange profile updated!');
+          } catch (e) {
+            if (ctx.mounted) setS(() => saving = false);
+            showAppSnackBar('Failed to save referrer profile: $e', isError: true);
+          }
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: desigCtrl, decoration: const InputDecoration(labelText: 'Your Role / Designation *')),
+            const SizedBox(height: 10),
+            TextField(controller: deptCtrl, decoration: const InputDecoration(labelText: 'Departments you refer for (comma-separated)')),
+            const SizedBox(height: 10),
+            NaukriSelectField<int>(
+              label: 'Monthly Referral Limit',
+              value: maxPerMonth,
+              options: const [
+                NaukriSelectOption(value: 3, label: 'Up to 3 / month'),
+                NaukriSelectOption(value: 5, label: 'Up to 5 / month'),
+                NaukriSelectOption(value: 10, label: 'Up to 10 / month'),
+              ],
+              onChanged: (v) => setS(() => maxPerMonth = v ?? 5),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Visible for Referral Pitches', style: TextStyle(fontSize: 13)),
+              value: isActive,
+              onChanged: (v) => setS(() => isActive = v),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () async {
-              final depts = deptCtrl.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-              await ref.read(seekerRepositoryProvider).upsertMyReferralProfile(
-                    orgId: org.id,
-                    designation: desigCtrl.text.trim().isEmpty ? 'Employee' : desigCtrl.text.trim(),
-                    departments: depts.isEmpty ? const ['Engineering'] : depts,
-                    maxPerMonth: maxPerMonth,
-                    isActive: isActive,
-                  );
-              ref.invalidate(seekerMyReferralProfileProvider);
-              ref.invalidate(seekerCompanyDetailsProvider(org.id));
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Referral Exchange profile updated!')));
-              }
-            },
-            child: const Text('Save Referrer Profile'),
-          ),
-        ],
       ),
     ),
   );

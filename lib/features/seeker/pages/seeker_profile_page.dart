@@ -8,6 +8,7 @@ import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
 import '../../../core/security/security_validators.dart';
+import '../../../core/ui/app_messenger.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/models/user_models.dart';
 import '../../../shared/services/resume_pdf_service.dart';
@@ -75,24 +76,70 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
   }
 
   void _toast(String msg, {bool isError = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: isError ? NaukriColors.rose : null,
-      ),
+    showAppSnackBar(
+      msg,
+      isError: isError,
+      fallbackContext: mounted ? context : null,
     );
   }
 
   Future<bool> _runSafeAction(Future<void> Function() task, String successMsg) async {
     try {
       await task();
-      ref.invalidate(seekerProfileBundleProvider);
+      if (mounted) ref.invalidate(seekerProfileBundleProvider);
       _toast(successMsg);
       return true;
     } catch (e) {
       _toast('Action failed: $e', isError: true);
       return false;
+    }
+  }
+
+  /// Executes a modal save task, cleanly unfocuses and pops the dialog route
+  /// BEFORE invalidating profile providers or showing SnackBars so the
+  /// underlying page tree never tears down underneath a closing DialogRoute.
+  Future<void> _runModalSave({
+    required BuildContext dialogContext,
+    required Future<void> Function() task,
+    required String successMsg,
+    required VoidCallback onErrorRestore,
+  }) async {
+    try {
+      await task();
+      if (dialogContext.mounted) {
+        FocusScope.of(dialogContext).unfocus();
+        Navigator.of(dialogContext).pop();
+      }
+      if (mounted) {
+        ref.invalidate(seekerProfileBundleProvider);
+      }
+      _toast(successMsg);
+    } catch (e) {
+      if (dialogContext.mounted) {
+        onErrorRestore();
+      }
+      _toast('Action failed: $e', isError: true);
+    }
+  }
+
+  Future<void> _confirmDeleteAccount() async {
+    final confirmed = await showNaukriConfirmDialog(
+      context,
+      title: 'Permanently Delete Account?',
+      message:
+          'This will permanently erase your profile, resumes, work history, skills, and saved applications in accordance with DPDP & Play Store policies. This action cannot be undone.',
+      confirmLabel: 'Delete Permanently',
+      destructive: true,
+      icon: LucideIcons.userX,
+    );
+    if (!confirmed) return;
+    try {
+      await ref.read(seekerRepositoryProvider).deleteMyAccount();
+      await ref.read(authControllerProvider.notifier).signOut();
+      _toast('Your account and personal data have been permanently deleted.');
+      if (mounted) context.go('/auth');
+    } catch (e) {
+      _toast('Account deletion failed: $e', isError: true);
     }
   }
 
@@ -116,18 +163,22 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
   }
 
   Future<void> _pickAndUploadAvatar() async {
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
-    );
-    if (file == null) return;
-    final bytes = await file.readAsBytes();
-    if (bytes.isEmpty) return;
+    try {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) return;
 
-    await _runSafeAction(() async {
-      await ref.read(seekerRepositoryProvider).uploadAvatar(fileName: file.name, bytes: bytes);
-      await ref.read(authControllerProvider.notifier).reloadSession(force: true);
-    }, 'Profile photo updated!');
+      await _runSafeAction(() async {
+        await ref.read(seekerRepositoryProvider).uploadAvatar(fileName: file.name, bytes: bytes);
+        await ref.read(authControllerProvider.notifier).reloadSession(force: true);
+      }, 'Profile photo updated!');
+    } catch (e) {
+      _toast('Could not select photo: $e', isError: true);
+    }
   }
 
   @override
@@ -143,17 +194,20 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
     final tier = Breakpoints.of(context);
 
     return bundleAsync.when(
+      skipLoadingOnReload: true,
+      skipLoadingOnRefresh: true,
       loading: () => const NaukriProfileSkeleton(),
       error: (e, _) => Center(child: Text('Error loading profile: $e')),
       data: (bundle) {
         if (bundle == null) return const SizedBox.shrink();
+        final account = auth.profile;
+        if (account == null) return const SizedBox.shrink();
         if (!_didInitialScroll && widget.initialFocusSection != null) {
           _didInitialScroll = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _scrollToSection(widget.initialFocusSection!);
           });
         }
-        final account = auth.profile!;
         final cp = bundle.profile;
         final isMobile = tier == ScreenTier.mobile;
         final initials = account.fullName.trim().isEmpty
@@ -1033,6 +1087,37 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                         );
                       }).toList(),
                     ),
+                    const Divider(height: 24),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Account & Data Deletion (DPDP / Play Store)',
+                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: NaukriColors.navyInk),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Permanently delete your account, resumes, and personal profile data.',
+                                style: TextStyle(fontSize: 12, color: NaukriColors.mutedText),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        OutlinedButton.icon(
+                          onPressed: _confirmDeleteAccount,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: NaukriColors.rose,
+                            side: const BorderSide(color: NaukriColors.rose),
+                          ),
+                          icon: const Icon(LucideIcons.trash2, size: 14),
+                          label: const Text('Delete Account'),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -1152,20 +1237,22 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
           primaryLabel: 'Apply Headline & Pitch',
           saving: saving,
           maxWidth: 560,
+          managedDisposables: [headlineCtrl, summaryCtrl],
           onSave: () async {
             if (headlineCtrl.text.trim().isEmpty) {
               _toast('Resume headline cannot be empty.', isError: true);
               return;
             }
             setS(() => saving = true);
-            await _runSafeAction(
-              () => ref.read(seekerRepositoryProvider).updateCandidateProfile({
+            await _runModalSave(
+              dialogContext: ctx,
+              task: () => ref.read(seekerRepositoryProvider).updateCandidateProfile({
                 'headline': headlineCtrl.text.trim(),
                 'summary': summaryCtrl.text.trim(),
               }),
-              'Resume Headline & Summary updated!',
+              successMsg: 'Resume Headline & Summary updated!',
+              onErrorRestore: () => setS(() => saving = false),
             );
-            if (ctx.mounted) Navigator.pop(ctx);
           },
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1213,8 +1300,6 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
         ),
       ),
     );
-    headlineCtrl.dispose();
-    summaryCtrl.dispose();
   }
 
   Future<void> _editHeaderModal(AppProfile account, CandidateProfile cp) async {
@@ -1251,43 +1336,53 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
           primaryLabel: 'Save Profile',
           saving: saving,
           maxWidth: 580,
+          managedDisposables: [
+            fullNameCtrl,
+            phoneCtrl,
+            headlineCtrl,
+            summaryCtrl,
+            desigCtrl,
+            compCtrl,
+            ctcCtrl,
+            expCtcCtrl,
+          ],
           onSave: () async {
             if (fullNameCtrl.text.trim().isEmpty) {
               _toast('Full Name is required.', isError: true);
               return;
             }
             setS(() => saving = true);
-            final ok = await _runSafeAction(() async {
-              await ref.read(seekerRepositoryProvider).updateBasicAccountProfile(
-                    fullName: fullNameCtrl.text.trim(),
-                    phone: phoneCtrl.text.trim(),
-                  );
-              await ref.read(seekerRepositoryProvider).updateCandidateProfile({
-                'work_status': workStatus,
-                'job_search_status': searchStatus,
-                'headline': headlineCtrl.text.trim(),
-                'summary': summaryCtrl.text.trim(),
-                'current_designation': desigCtrl.text.trim(),
-                'current_company': compCtrl.text.trim(),
-                'total_experience_months': workStatus == 'fresher' ? 0 : ((expYears * 12) + expMonths).clamp(0, 480),
-                'current_city_name': currentCity,
-                'ctc_currency': currency,
-                'current_ctc_amount': num.tryParse(ctcCtrl.text.trim()) ?? 0,
-                'expected_ctc_amount': num.tryParse(expCtcCtrl.text.trim()) ?? 0,
-                'notice_period_days': noticeDays,
-                'is_serving_notice': serving,
-                'last_working_day': (serving && lwd != null) ? lwd!.toIso8601String().split('T').first : null,
-                'notice_buyout_negotiable': buyout,
-                'visibility_mode': vis,
-                'mask_contact_details': maskContact,
-              });
-              await ref.read(authControllerProvider.notifier).reloadSession(force: true);
-            }, 'Profile details updated!');
-            if (!ok && ctx.mounted) {
-              setS(() => saving = false);
-            } else if (ok && ctx.mounted) {
-              Navigator.pop(ctx);
-            }
+            await _runModalSave(
+              dialogContext: ctx,
+              task: () async {
+                await ref.read(seekerRepositoryProvider).updateBasicAccountProfile(
+                      fullName: fullNameCtrl.text.trim(),
+                      phone: phoneCtrl.text.trim(),
+                    );
+                await ref.read(seekerRepositoryProvider).updateCandidateProfile({
+                  'work_status': workStatus,
+                  'job_search_status': searchStatus,
+                  'headline': headlineCtrl.text.trim(),
+                  'summary': summaryCtrl.text.trim(),
+                  'current_designation': desigCtrl.text.trim(),
+                  'current_company': compCtrl.text.trim(),
+                  'total_experience_months': workStatus == 'fresher' ? 0 : ((expYears * 12) + expMonths).clamp(0, 480),
+                  'current_city_name': currentCity,
+                  'ctc_currency': currency,
+                  'current_ctc_amount': num.tryParse(ctcCtrl.text.trim()) ?? 0,
+                  'expected_ctc_amount': num.tryParse(expCtcCtrl.text.trim()) ?? 0,
+                  'notice_period_days': noticeDays,
+                  'is_serving_notice': serving,
+                  'last_working_day': (serving && lwd != null) ? lwd!.toIso8601String().split('T').first : null,
+                  'notice_buyout_negotiable': buyout,
+                  'visibility_mode': vis,
+                  'mask_contact_details': maskContact,
+                });
+                await ref.read(authControllerProvider.notifier).reloadSession(force: true);
+              },
+              successMsg: 'Profile details updated!',
+              onErrorRestore: () => setS(() => saving = false),
+            );
           },
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1462,100 +1557,102 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
         ),
       ),
     );
-    fullNameCtrl.dispose();
-    phoneCtrl.dispose();
-    headlineCtrl.dispose();
-    summaryCtrl.dispose();
-    desigCtrl.dispose();
-    compCtrl.dispose();
-    ctcCtrl.dispose();
-    expCtcCtrl.dispose();
   }
 
   Future<void> _uploadResumeDialog() async {
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['pdf', 'doc', 'docx', 'txt'],
-    );
-    if (file == null) return;
-    final bytes = await file.readAsBytes();
-    if (bytes.isEmpty) return;
-    final titleCtrl = TextEditingController(text: 'Primary Resume');
-    final textCtrl = TextEditingController();
-    bool applyToProfile = true;
-    bool uploading = false;
-    if (!mounted) return;
+    try {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'doc', 'docx', 'txt'],
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) return;
+      final titleCtrl = TextEditingController(text: 'Primary Resume');
+      final textCtrl = TextEditingController();
+      bool applyToProfile = true;
+      bool uploading = false;
+      if (!mounted) {
+        titleCtrl.dispose();
+        textCtrl.dispose();
+        return;
+      }
 
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => NaukriFormDialog(
-          title: 'Upload & Auto-Extract Resume',
-          subtitle: '${file.name} — extracts Name, Summary, Experience, Projects, Education, Awards, Links & Skills',
-          primaryLabel: uploading ? 'Extracting...' : 'Upload & Extract All Sections',
-          saving: uploading,
-          maxWidth: 500,
-          onSave: () async {
-            setS(() => uploading = true);
-            try {
-              final tax = ref.read(taxonomyProvider).value;
-              final parsed = await ref.read(seekerRepositoryProvider).uploadResume(
-                    title: titleCtrl.text.trim(),
-                    fileName: file.name,
-                    bytes: bytes,
-                    parsedText: textCtrl.text.trim(),
-                    applyToProfile: true,
-                    skillCatalog: tax?.skills ?? const [],
-                    cityCatalog: tax?.cities ?? const [],
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setS) => NaukriFormDialog(
+            title: 'Upload & Auto-Extract Resume',
+            subtitle: '${file.name} — extracts Name, Summary, Experience, Projects, Education, Awards, Links & Skills',
+            primaryLabel: uploading ? 'Extracting...' : 'Upload & Extract All Sections',
+            saving: uploading,
+            maxWidth: 500,
+            managedDisposables: [titleCtrl, textCtrl],
+            onSave: () async {
+              setS(() => uploading = true);
+              try {
+                final tax = ref.read(taxonomyProvider).value;
+                final parsed = await ref.read(seekerRepositoryProvider).uploadResume(
+                      title: titleCtrl.text.trim(),
+                      fileName: file.name,
+                      bytes: bytes,
+                      parsedText: textCtrl.text.trim(),
+                      applyToProfile: true,
+                      skillCatalog: tax?.skills ?? const [],
+                      cityCatalog: tax?.cities ?? const [],
+                    );
+                if (ctx.mounted) {
+                  FocusScope.of(ctx).unfocus();
+                  Navigator.pop(ctx);
+                }
+                await ref.read(authControllerProvider.notifier).reloadSession(force: true);
+                if (mounted) ref.invalidate(seekerProfileBundleProvider);
+                final parsedData = parsed['parsed_data'];
+                final compLabel = parsed['compression_label']?.toString() ?? '';
+                if (applyToProfile && parsedData is ParsedResumeData && mounted) {
+                  await _showResumeExtractionReviewDialog(
+                    parsedData,
+                    alreadySynced: true,
+                    compressionLabel: compLabel,
                   );
-              await ref.read(authControllerProvider.notifier).reloadSession(force: true);
-              ref.invalidate(seekerProfileBundleProvider);
-              if (ctx.mounted) Navigator.pop(ctx);
-              final parsedData = parsed['parsed_data'];
-              final compLabel = parsed['compression_label']?.toString() ?? '';
-              if (applyToProfile && parsedData is ParsedResumeData && mounted) {
-                await _showResumeExtractionReviewDialog(
-                  parsedData,
-                  alreadySynced: true,
-                  compressionLabel: compLabel,
-                );
-              } else {
-                final skills = List<String>.from(parsed['detected_skills'] ?? const []);
-                _toast('Uploaded ($compLabel) & saved ${parsed['word_count'] ?? 0} words · ${skills.length} skills to profile');
+                } else {
+                  final skills = List<String>.from(parsed['detected_skills'] ?? const []);
+                  _toast('Uploaded ($compLabel) & saved ${parsed['word_count'] ?? 0} words · ${skills.length} skills to profile');
+                }
+              } catch (e) {
+                if (ctx.mounted) setS(() => uploading = false);
+                _toast('Upload failed: $e', isError: true);
               }
-            } catch (e) {
-              if (ctx.mounted) setS(() => uploading = false);
-              _toast('Upload failed: $e', isError: true);
-            }
-          },
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Resume Label *')),
-              const SizedBox(height: 12),
-              TextField(
-                controller: textCtrl,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Extra Notes / Text Override (Optional)',
-                  hintText: 'Leave blank to auto-extract directly from your PDF/DOCX!',
+            },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Resume Label *')),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: textCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Extra Notes / Text Override (Optional)',
+                    hintText: 'Leave blank to auto-extract directly from your PDF/DOCX!',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Review & auto-fill ALL sections to Profile', style: TextStyle(fontSize: 13)),
-                subtitle: const Text('Name, Summary, Skills, Work Exp, Projects, Studies, Awards & Links', style: TextStyle(fontSize: 11.5)),
-                value: applyToProfile,
-                onChanged: (v) => setS(() => applyToProfile = v),
-              ),
-            ],
+                const SizedBox(height: 6),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Review & auto-fill ALL sections to Profile', style: TextStyle(fontSize: 13)),
+                  subtitle: const Text('Name, Summary, Skills, Work Exp, Projects, Studies, Awards & Links', style: TextStyle(fontSize: 11.5)),
+                  value: applyToProfile,
+                  onChanged: (v) => setS(() => applyToProfile = v),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
-    titleCtrl.dispose();
-    textCtrl.dispose();
+      );
+    } catch (e) {
+      _toast('Could not pick resume file: $e', isError: true);
+    }
   }
 
   Future<void> _showResumeExtractionReviewDialog(
@@ -1598,9 +1695,12 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                     applyCertifications: syncCerts,
                     applyLinks: syncLinks,
                   );
+              if (ctx.mounted) {
+                FocusScope.of(ctx).unfocus();
+                Navigator.pop(ctx);
+              }
               await ref.read(authControllerProvider.notifier).reloadSession(force: true);
-              ref.invalidate(seekerProfileBundleProvider);
-              if (ctx.mounted) Navigator.pop(ctx);
+              if (mounted) ref.invalidate(seekerProfileBundleProvider);
               _toast(
                 'Imported: ${counts['skills'] ?? 0} skills, '
                 '${counts['experiences'] ?? 0} exp, '
@@ -1784,15 +1884,12 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
           onSave: () async {
             if (selectedSkill.trim().isEmpty) return;
             setS(() => saving = true);
-            final ok = await _runSafeAction(
-              () => ref.read(seekerRepositoryProvider).addSkill(selectedSkill, prof),
-              'Skill "$selectedSkill" added!',
+            await _runModalSave(
+              dialogContext: ctx,
+              task: () => ref.read(seekerRepositoryProvider).addSkill(selectedSkill, prof),
+              successMsg: 'Skill "$selectedSkill" added!',
+              onErrorRestore: () => setS(() => saving = false),
             );
-            if (!ok && ctx.mounted) {
-              setS(() => saving = false);
-            } else if (ok && ctx.mounted) {
-              Navigator.pop(ctx);
-            }
           },
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1843,6 +1940,7 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
           primaryLabel: existing == null ? 'Save IT Skill' : 'Update IT Skill',
           saving: saving,
           maxWidth: 460,
+          managedDisposables: [versionCtrl],
           onSave: () async {
             if (skillName.trim().isEmpty) return;
             setS(() => saving = true);
@@ -1852,17 +1950,14 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
               'last_used_year': lastUsed,
               'experience_months': (expYrs * 12) + expMos,
             };
-            final ok = await _runSafeAction(
-              () => existing == null
+            await _runModalSave(
+              dialogContext: ctx,
+              task: () => existing == null
                   ? ref.read(seekerRepositoryProvider).addItSkill(payload)
                   : ref.read(seekerRepositoryProvider).updateItSkill(existing.id, payload),
-              existing == null ? 'IT Skill saved!' : 'IT Skill updated!',
+              successMsg: existing == null ? 'IT Skill saved!' : 'IT Skill updated!',
+              onErrorRestore: () => setS(() => saving = false),
             );
-            if (!ok && ctx.mounted) {
-              setS(() => saving = false);
-            } else if (ok && ctx.mounted) {
-              Navigator.pop(ctx);
-            }
           },
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1921,7 +2016,6 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
         ),
       ),
     );
-    versionCtrl.dispose();
   }
 
   Future<void> _experienceDialog({CandidateExperience? existing}) async {
@@ -1953,6 +2047,7 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
           primaryLabel: existing == null ? 'Save Role' : 'Update Role',
           saving: saving,
           maxWidth: 560,
+          managedDisposables: [compCtrl, desigCtrl, ctcCtrl, descCtrl],
           onSave: () async {
             if (compCtrl.text.trim().isEmpty || desigCtrl.text.trim().isEmpty) {
               _toast('Designation and Company Name are required.', isError: true);
@@ -1973,17 +2068,14 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
               'skills_used': skillsUsed,
               'description': descCtrl.text.trim(),
             };
-            final ok = await _runSafeAction(
-              () => existing == null
+            await _runModalSave(
+              dialogContext: ctx,
+              task: () => existing == null
                   ? ref.read(seekerRepositoryProvider).addExperience(payload)
                   : ref.read(seekerRepositoryProvider).updateExperience(existing.id, payload),
-              existing == null ? 'Employment saved!' : 'Employment updated!',
+              successMsg: existing == null ? 'Employment saved!' : 'Employment updated!',
+              onErrorRestore: () => setS(() => saving = false),
             );
-            if (!ok && ctx.mounted) {
-              setS(() => saving = false);
-            } else if (ok && ctx.mounted) {
-              Navigator.pop(ctx);
-            }
           },
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2101,10 +2193,6 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
         ),
       ),
     );
-    compCtrl.dispose();
-    desigCtrl.dispose();
-    ctcCtrl.dispose();
-    descCtrl.dispose();
   }
 
   Future<void> _addCareerBreakDialog() async {
@@ -2124,10 +2212,12 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
           primaryLabel: 'Save Break',
           saving: saving,
           maxWidth: 460,
+          managedDisposables: [descCtrl],
           onSave: () async {
             setS(() => saving = true);
-            final ok = await _runSafeAction(
-              () => ref.read(seekerRepositoryProvider).addCareerBreak({
+            await _runModalSave(
+              dialogContext: ctx,
+              task: () => ref.read(seekerRepositoryProvider).addCareerBreak({
                 'reason': reason,
                 'start_date': start.toIso8601String().split('T').first,
                 'end_date': !ongoing && end != null ? end!.toIso8601String().split('T').first : null,
@@ -2136,13 +2226,9 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                 'description': descCtrl.text.trim(),
                 'is_returner_eligible': returner,
               }),
-              'Career break saved.',
+              successMsg: 'Career break saved.',
+              onErrorRestore: () => setS(() => saving = false),
             );
-            if (!ok && ctx.mounted) {
-              setS(() => saving = false);
-            } else if (ok && ctx.mounted) {
-              Navigator.pop(ctx);
-            }
           },
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2203,7 +2289,6 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
         ),
       ),
     );
-    descCtrl.dispose();
   }
 
   Future<void> _educationDialog({CandidateEducation? existing}) async {
@@ -2246,6 +2331,7 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
           primaryLabel: existing == null ? 'Save Education' : 'Update Education',
           saving: saving,
           maxWidth: 540,
+          managedDisposables: [gradeCtrl],
           onSave: () async {
             if (institute.trim().isEmpty && level != '10th' && level != '12th') {
               _toast('University / Institute is required.', isError: true);
@@ -2266,17 +2352,14 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
               'grade_type': gradeType,
               'grade_value': gradeCtrl.text.trim(),
             };
-            final ok = await _runSafeAction(
-              () => existing == null
+            await _runModalSave(
+              dialogContext: ctx,
+              task: () => existing == null
                   ? ref.read(seekerRepositoryProvider).addEducation(payload)
                   : ref.read(seekerRepositoryProvider).updateEducation(existing.id, payload),
-              existing == null ? 'Education saved!' : 'Education updated!',
+              successMsg: existing == null ? 'Education saved!' : 'Education updated!',
+              onErrorRestore: () => setS(() => saving = false),
             );
-            if (!ok && ctx.mounted) {
-              setS(() => saving = false);
-            } else if (ok && ctx.mounted) {
-              Navigator.pop(ctx);
-            }
           },
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2451,7 +2534,6 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
         ),
       ),
     );
-    gradeCtrl.dispose();
   }
 
   Future<void> _projectDialog({CandidateProject? existing}) async {
@@ -2478,6 +2560,7 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
           primaryLabel: existing == null ? 'Save Project' : 'Update Project',
           saving: saving,
           maxWidth: 540,
+          managedDisposables: [titleCtrl, roleCtrl, clientCtrl, urlCtrl, descCtrl],
           onSave: () async {
             if (titleCtrl.text.trim().isEmpty) {
               _toast('Project Title is required.', isError: true);
@@ -2497,17 +2580,14 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
               'project_url': urlCtrl.text.trim().isEmpty ? null : urlCtrl.text.trim(),
               'description': descCtrl.text.trim(),
             };
-            final ok = await _runSafeAction(
-              () => existing == null
+            await _runModalSave(
+              dialogContext: ctx,
+              task: () => existing == null
                   ? ref.read(seekerRepositoryProvider).addProject(payload)
                   : ref.read(seekerRepositoryProvider).updateProject(existing.id, payload),
-              existing == null ? 'Project saved!' : 'Project updated!',
+              successMsg: existing == null ? 'Project saved!' : 'Project updated!',
+              onErrorRestore: () => setS(() => saving = false),
             );
-            if (!ok && ctx.mounted) {
-              setS(() => saving = false);
-            } else if (ok && ctx.mounted) {
-              Navigator.pop(ctx);
-            }
           },
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2603,11 +2683,6 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
         ),
       ),
     );
-    titleCtrl.dispose();
-    roleCtrl.dispose();
-    clientCtrl.dispose();
-    urlCtrl.dispose();
-    descCtrl.dispose();
   }
 
   Future<void> _certificationDialog({CandidateCertification? existing}) async {
@@ -2630,6 +2705,7 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
           primaryLabel: existing == null ? 'Save' : 'Update',
           saving: saving,
           maxWidth: 500,
+          managedDisposables: [titleCtrl, issuerCtrl, credCtrl, urlCtrl, descCtrl],
           onSave: () async {
             if (titleCtrl.text.trim().isEmpty) {
               _toast('Title is required.', isError: true);
@@ -2646,17 +2722,14 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
               'expires_at': (!noExpiry && expiresAt != null) ? expiresAt!.toIso8601String().split('T').first : null,
               'description': descCtrl.text.trim(),
             };
-            final ok = await _runSafeAction(
-              () => existing == null
+            await _runModalSave(
+              dialogContext: ctx,
+              task: () => existing == null
                   ? ref.read(seekerRepositoryProvider).addCertification(payload)
                   : ref.read(seekerRepositoryProvider).updateCertification(existing.id, payload),
-              existing == null ? 'Accomplishment added!' : 'Accomplishment updated!',
+              successMsg: existing == null ? 'Accomplishment added!' : 'Accomplishment updated!',
+              onErrorRestore: () => setS(() => saving = false),
             );
-            if (!ok && ctx.mounted) {
-              setS(() => saving = false);
-            } else if (ok && ctx.mounted) {
-              Navigator.pop(ctx);
-            }
           },
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2719,11 +2792,6 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
         ),
       ),
     );
-    titleCtrl.dispose();
-    issuerCtrl.dispose();
-    credCtrl.dispose();
-    urlCtrl.dispose();
-    descCtrl.dispose();
   }
 
   Future<void> _editCampusModal(CandidateProfile cp) async {
@@ -2742,10 +2810,12 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
           primaryLabel: 'Save Highlights',
           saving: saving,
           maxWidth: 480,
+          managedDisposables: [examCtrl, codingCtrl, clubsCtrl],
           onSave: () async {
             setS(() => saving = true);
-            final ok = await _runSafeAction(
-              () => ref.read(seekerRepositoryProvider).updateCandidateProfile({
+            await _runModalSave(
+              dialogContext: ctx,
+              task: () => ref.read(seekerRepositoryProvider).updateCandidateProfile({
                 'campus_details': {
                   'competitive_exam': examCtrl.text.trim(),
                   'coding_profiles': codingCtrl.text.trim(),
@@ -2753,13 +2823,9 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                   'internship_available_from': internAvail?.toIso8601String().split('T').first,
                 },
               }),
-              'Campus & coding highlights updated!',
+              successMsg: 'Campus & coding highlights updated!',
+              onErrorRestore: () => setS(() => saving = false),
             );
-            if (!ok && ctx.mounted) {
-              setS(() => saving = false);
-            } else if (ok && ctx.mounted) {
-              Navigator.pop(ctx);
-            }
           },
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2780,9 +2846,6 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
         ),
       ),
     );
-    examCtrl.dispose();
-    codingCtrl.dispose();
-    clubsCtrl.dispose();
   }
 
   Future<void> _editCareerPrefsModal(CandidateProfile cp) async {
@@ -2812,10 +2875,12 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
           primaryLabel: 'Save Preferences',
           saving: saving,
           maxWidth: 540,
+          managedDisposables: [roleCtrl],
           onSave: () async {
             setS(() => saving = true);
-            final ok = await _runSafeAction(
-              () => ref.read(seekerRepositoryProvider).updateCandidateProfile({
+            await _runModalSave(
+              dialogContext: ctx,
+              task: () => ref.read(seekerRepositoryProvider).updateCandidateProfile({
                 'preferred_city_names': selectedCities,
                 'preferred_work_modes': modes.isEmpty ? ['hybrid', 'wfh'] : modes.toList(),
                 'open_to_relocate': relocate,
@@ -2828,13 +2893,9 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                   'preferred_shift': shift,
                 },
               }),
-              'Career preferences updated!',
+              successMsg: 'Career preferences updated!',
+              onErrorRestore: () => setS(() => saving = false),
             );
-            if (!ok && ctx.mounted) {
-              setS(() => saving = false);
-            } else if (ok && ctx.mounted) {
-              Navigator.pop(ctx);
-            }
           },
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2932,7 +2993,6 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
         ),
       ),
     );
-    roleCtrl.dispose();
   }
 
   Future<void> _editPersonalDetailsModal(CandidateProfile cp) async {
@@ -2972,10 +3032,12 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
           primaryLabel: 'Save Personal Details',
           saving: saving,
           maxWidth: 520,
+          managedDisposables: [hometownCtrl, pincodeCtrl, permitCtrl, divCtrl],
           onSave: () async {
             setS(() => saving = true);
-            final ok = await _runSafeAction(
-              () => ref.read(seekerRepositoryProvider).updateCandidateProfile({
+            await _runModalSave(
+              dialogContext: ctx,
+              task: () => ref.read(seekerRepositoryProvider).updateCandidateProfile({
                 'personal_details': {
                   'gender': gender,
                   'marital_status': marital,
@@ -2989,13 +3051,9 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
                   'diversity_note': divCtrl.text.trim(),
                 },
               }),
-              'Personal details saved!',
+              successMsg: 'Personal details saved!',
+              onErrorRestore: () => setS(() => saving = false),
             );
-            if (!ok && ctx.mounted) {
-              setS(() => saving = false);
-            } else if (ok && ctx.mounted) {
-              Navigator.pop(ctx);
-            }
           },
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -3081,10 +3139,6 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
         ),
       ),
     );
-    hometownCtrl.dispose();
-    pincodeCtrl.dispose();
-    permitCtrl.dispose();
-    divCtrl.dispose();
   }
 
   Future<void> _addBlockedCompanyDialog() async {
@@ -3098,24 +3152,21 @@ class _SeekerProfilePageState extends ConsumerState<SeekerProfilePage> {
           primaryLabel: 'Block Company',
           saving: saving,
           maxWidth: 420,
+          managedDisposables: [ctrl],
           onSave: () async {
             if (ctrl.text.trim().isEmpty) return;
             setS(() => saving = true);
-            final ok = await _runSafeAction(
-              () => ref.read(seekerRepositoryProvider).addBlockedCompany(ctrl.text),
-              'Blocked "${ctrl.text.trim()}" from your profile!',
+            await _runModalSave(
+              dialogContext: ctx,
+              task: () => ref.read(seekerRepositoryProvider).addBlockedCompany(ctrl.text),
+              successMsg: 'Blocked "${ctrl.text.trim()}" from your profile!',
+              onErrorRestore: () => setS(() => saving = false),
             );
-            if (!ok && ctx.mounted) {
-              setS(() => saving = false);
-            } else if (ok && ctx.mounted) {
-              Navigator.pop(ctx);
-            }
           },
           child: TextField(controller: ctrl, decoration: const InputDecoration(labelText: 'Company name or domain (e.g. acme.com)')),
         ),
       ),
     );
-    ctrl.dispose();
   }
 }
 

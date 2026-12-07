@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
+import '../../../core/ui/app_messenger.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/models/job_models.dart';
 import '../../../shared/models/resdex_models.dart';
@@ -227,7 +228,8 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
   }
 
   Widget _buildDesktopHeroSearchCard(BuildContext context, AuthSessionState auth) {
-    final firstName = auth.isSignedIn ? auth.profile!.fullName.trim().split(' ').first : '';
+    final fullName = auth.profile?.fullName.trim() ?? '';
+    final firstName = auth.isSignedIn && fullName.isNotEmpty ? fullName.split(' ').first : '';
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
@@ -592,12 +594,12 @@ class _SeekerHomePageState extends ConsumerState<SeekerHomePage> {
               width: double.infinity,
               child: OutlinedButton.icon(
                 onPressed: () async {
-                  await ref.read(seekerRepositoryProvider).updateCandidateProfile({});
-                  ref.invalidate(seekerProfileBundleProvider);
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Profile freshness timestamp boosted for Resdex search!')),
-                    );
+                  try {
+                    await ref.read(seekerRepositoryProvider).updateCandidateProfile({});
+                    ref.invalidate(seekerProfileBundleProvider);
+                    showAppSnackBar('Profile freshness timestamp boosted for Resdex search!');
+                  } catch (e) {
+                    showAppSnackBar('Could not boost profile rank: $e', isError: true);
                   }
                 },
                 icon: const Icon(LucideIcons.sparkles, size: 15),

@@ -370,7 +370,7 @@ class _ResdexSearchPageState extends ConsumerState<ResdexSearchPage> {
         ),
       ),
     );
-    msgCtrl.dispose();
+    disposeAfterDialogTransition([msgCtrl]);
   }
 
   Future<void> _saveSearchDialog() async {
@@ -411,7 +411,7 @@ class _ResdexSearchPageState extends ConsumerState<ResdexSearchPage> {
         ],
       ),
     );
-    nameCtrl.dispose();
+    disposeAfterDialogTransition([nameCtrl]);
   }
 
   Future<void> _bulkAddToPoolDialog() async {
@@ -463,7 +463,7 @@ class _ResdexSearchPageState extends ConsumerState<ResdexSearchPage> {
         ),
       ),
     );
-    tagCtrl.dispose();
+    disposeAfterDialogTransition([tagCtrl]);
   }
 
   void _applySavedSearch(Map<String, dynamic> s) {

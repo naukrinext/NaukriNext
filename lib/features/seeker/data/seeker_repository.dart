@@ -709,7 +709,9 @@ class SeekerRepository {
   }
 
   Future<void> deleteSkill(int id) async {
-    await _client.from('candidate_skills').delete().eq('id', id);
+    final uid = _uid;
+    if (uid == null) throw Exception('Please sign in first');
+    await _client.from('candidate_skills').delete().eq('id', id).eq('user_id', uid);
   }
 
   Future<void> addItSkill(Map<String, dynamic> payload) async {
@@ -720,10 +722,16 @@ class SeekerRepository {
   }
 
   Future<void> updateItSkill(int id, Map<String, dynamic> payload) async {
-    await _client.from('candidate_it_skills').update(payload).eq('id', id);
+    final uid = _uid;
+    if (uid == null) throw Exception('Please sign in first');
+    await _client.from('candidate_it_skills').update(payload).eq('id', id).eq('user_id', uid);
   }
 
-  Future<void> deleteItSkill(int id) async => _client.from('candidate_it_skills').delete().eq('id', id);
+  Future<void> deleteItSkill(int id) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Please sign in first');
+    await _client.from('candidate_it_skills').delete().eq('id', id).eq('user_id', uid);
+  }
 
   Future<void> addCertification(Map<String, dynamic> payload) async {
     final uid = _uid;
@@ -733,10 +741,16 @@ class SeekerRepository {
   }
 
   Future<void> updateCertification(int id, Map<String, dynamic> payload) async {
-    await _client.from('candidate_certifications').update(payload).eq('id', id);
+    final uid = _uid;
+    if (uid == null) throw Exception('Please sign in first');
+    await _client.from('candidate_certifications').update(payload).eq('id', id).eq('user_id', uid);
   }
 
-  Future<void> deleteCertification(int id) async => _client.from('candidate_certifications').delete().eq('id', id);
+  Future<void> deleteCertification(int id) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Please sign in first');
+    await _client.from('candidate_certifications').delete().eq('id', id).eq('user_id', uid);
+  }
 
   Future<void> addExperience(Map<String, dynamic> payload) async {
     final uid = _uid;
@@ -746,10 +760,16 @@ class SeekerRepository {
   }
 
   Future<void> updateExperience(int id, Map<String, dynamic> payload) async {
-    await _client.from('candidate_experiences').update(payload).eq('id', id);
+    final uid = _uid;
+    if (uid == null) throw Exception('Please sign in first');
+    await _client.from('candidate_experiences').update(payload).eq('id', id).eq('user_id', uid);
   }
 
-  Future<void> deleteExperience(int id) async => _client.from('candidate_experiences').delete().eq('id', id);
+  Future<void> deleteExperience(int id) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Please sign in first');
+    await _client.from('candidate_experiences').delete().eq('id', id).eq('user_id', uid);
+  }
 
   Future<void> addCareerBreak(Map<String, dynamic> payload) async {
     final uid = _uid;
@@ -759,10 +779,16 @@ class SeekerRepository {
   }
 
   Future<void> updateCareerBreak(int id, Map<String, dynamic> payload) async {
-    await _client.from('candidate_career_breaks').update(payload).eq('id', id);
+    final uid = _uid;
+    if (uid == null) throw Exception('Please sign in first');
+    await _client.from('candidate_career_breaks').update(payload).eq('id', id).eq('user_id', uid);
   }
 
-  Future<void> deleteCareerBreak(int id) async => _client.from('candidate_career_breaks').delete().eq('id', id);
+  Future<void> deleteCareerBreak(int id) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Please sign in first');
+    await _client.from('candidate_career_breaks').delete().eq('id', id).eq('user_id', uid);
+  }
 
   Future<void> addEducation(Map<String, dynamic> payload) async {
     final uid = _uid;
@@ -772,10 +798,16 @@ class SeekerRepository {
   }
 
   Future<void> updateEducation(int id, Map<String, dynamic> payload) async {
-    await _client.from('candidate_educations').update(payload).eq('id', id);
+    final uid = _uid;
+    if (uid == null) throw Exception('Please sign in first');
+    await _client.from('candidate_educations').update(payload).eq('id', id).eq('user_id', uid);
   }
 
-  Future<void> deleteEducation(int id) async => _client.from('candidate_educations').delete().eq('id', id);
+  Future<void> deleteEducation(int id) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Please sign in first');
+    await _client.from('candidate_educations').delete().eq('id', id).eq('user_id', uid);
+  }
 
   Future<void> addProject(Map<String, dynamic> payload) async {
     final uid = _uid;
@@ -785,10 +817,16 @@ class SeekerRepository {
   }
 
   Future<void> updateProject(int id, Map<String, dynamic> payload) async {
-    await _client.from('candidate_projects').update(payload).eq('id', id);
+    final uid = _uid;
+    if (uid == null) throw Exception('Please sign in first');
+    await _client.from('candidate_projects').update(payload).eq('id', id).eq('user_id', uid);
   }
 
-  Future<void> deleteProject(int id) async => _client.from('candidate_projects').delete().eq('id', id);
+  Future<void> deleteProject(int id) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Please sign in first');
+    await _client.from('candidate_projects').delete().eq('id', id).eq('user_id', uid);
+  }
 
   Future<void> addBlockedCompany(String term) async {
     final uid = _uid;
@@ -797,7 +835,11 @@ class SeekerRepository {
     await _client.from('blocked_companies').upsert({'candidate_id': uid, 'blocked_term': term.trim()}, onConflict: 'candidate_id,blocked_term');
   }
 
-  Future<void> deleteBlockedCompany(int id) async => _client.from('blocked_companies').delete().eq('id', id);
+  Future<void> deleteBlockedCompany(int id) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Please sign in first');
+    await _client.from('blocked_companies').delete().eq('id', id).eq('candidate_id', uid);
+  }
 
   Future<List<JobApplicationItem>> fetchMyApplications() async {
     final uid = _uid;
@@ -1132,7 +1174,11 @@ class SeekerRepository {
     await _client.from('offer_vault_items').insert({...payload, 'candidate_id': uid});
   }
 
-  Future<void> deleteOfferVaultItem(int id) async => _client.from('offer_vault_items').delete().eq('id', id);
+  Future<void> deleteOfferVaultItem(int id) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Sign in required');
+    await _client.from('offer_vault_items').delete().eq('id', id).eq('candidate_id', uid);
+  }
 
   Future<List<CmsMiniItem>> fetchCmsMinis() async {
     final rows = await _client.from('cms_minis_banners').select().eq('is_published', true).order('sort_order');
@@ -1159,7 +1205,11 @@ class SeekerRepository {
     });
   }
 
-  Future<void> deleteSavedAlert(int id) async => _client.from('saved_search_alerts').delete().eq('id', id);
+  Future<void> deleteSavedAlert(int id) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Sign in required');
+    await _client.from('saved_search_alerts').delete().eq('id', id).eq('candidate_id', uid);
+  }
 
   Future<Map<String, dynamic>> checkInQrDrive(String driveCode) async {
     final uid = _uid;
@@ -1259,6 +1309,19 @@ class SeekerRepository {
   Future<void> respondReferralRequest({required int requestId, required String status}) async {
     final uid = _uid;
     if (uid == null) throw Exception('Sign in required');
-    await _client.from('referral_requests').update({'status': status}).eq('id', requestId);
+    await _client
+        .from('referral_requests')
+        .update({'status': status})
+        .eq('id', requestId)
+        .eq('referrer_user_id', uid);
+  }
+
+  Future<void> deleteMyAccount() async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Sign in required');
+    final resp = await _client.functions.invoke('delete-my-account', body: {'confirm': true});
+    if (resp.status >= 400) {
+      throw Exception((resp.data is Map ? resp.data['error'] : null) ?? 'Account deletion failed');
+    }
   }
 }

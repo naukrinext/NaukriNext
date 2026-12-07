@@ -9,6 +9,7 @@ import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
 import '../../../core/security/security_validators.dart';
+import '../../../core/ui/app_messenger.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/widgets/naukri_motion.dart';
 import '../../../shared/widgets/naukri_pickers.dart';
@@ -817,15 +818,12 @@ class _AdminOrgsKycPageState extends ConsumerState<AdminOrgsKycPage> with Single
               reason: reasonCtrl.text.trim(),
             );
         ref.invalidate(adminCreditLedgerProvider);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Updated $creditType balance to $newBal')));
-        }
+        showAppSnackBar('Updated $creditType balance to $newBal');
       } catch (e) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+        showAppSnackBar('Error: $e', isError: true);
       }
     }
-    deltaCtrl.dispose();
-    reasonCtrl.dispose();
+    disposeAfterDialogTransition([deltaCtrl, reasonCtrl]);
   }
 
   Future<void> _decisionWithReason({
@@ -847,12 +845,17 @@ class _AdminOrgsKycPageState extends ConsumerState<AdminOrgsKycPage> with Single
       ),
     );
     if (ok == true) {
-      await ref.read(adminRepositoryProvider).reviewKyc(orgId: orgId, decision: decision, note: noteCtrl.text.trim());
-      ref.invalidate(adminOrgsProvider);
-      ref.invalidate(adminStatsProvider);
-      ref.invalidate(adminAuditLogsProvider);
+      try {
+        await ref.read(adminRepositoryProvider).reviewKyc(orgId: orgId, decision: decision, note: noteCtrl.text.trim());
+        ref.invalidate(adminOrgsProvider);
+        ref.invalidate(adminStatsProvider);
+        ref.invalidate(adminAuditLogsProvider);
+        showAppSnackBar('KYC decision recorded for $orgName.');
+      } catch (e) {
+        showAppSnackBar('KYC review failed: $e', isError: true);
+      }
     }
-    noteCtrl.dispose();
+    disposeAfterDialogTransition([noteCtrl]);
   }
 
   Future<void> _addEnterprisePolicyDialog(Map<String, dynamic> cur) async {
@@ -910,9 +913,7 @@ class _AdminOrgsKycPageState extends ConsumerState<AdminOrgsKycPage> with Single
       ref.invalidate(adminSystemSettingProvider('enterprise_org_policies'));
       ref.invalidate(adminAuditLogsProvider);
     }
-    orgCtrl.dispose();
-    ipCtrl.dispose();
-    branchCtrl.dispose();
+    disposeAfterDialogTransition([orgCtrl, ipCtrl, branchCtrl]);
   }
 
   void _showOrgInspector(Map<String, dynamic> o) {
@@ -1377,12 +1378,17 @@ class _AdminJobsModerationPageState extends ConsumerState<AdminJobsModerationPag
       ),
     );
     if (ok == true) {
-      await ref.read(adminRepositoryProvider).moderateJob(jobId: jobId, status: status, note: noteCtrl.text.trim());
-      ref.invalidate(adminJobsProvider);
-      ref.invalidate(adminStatsProvider);
-      ref.invalidate(adminAuditLogsProvider);
+      try {
+        await ref.read(adminRepositoryProvider).moderateJob(jobId: jobId, status: status, note: noteCtrl.text.trim());
+        ref.invalidate(adminJobsProvider);
+        ref.invalidate(adminStatsProvider);
+        ref.invalidate(adminAuditLogsProvider);
+        showAppSnackBar('Job status updated to $status.');
+      } catch (e) {
+        showAppSnackBar('Job moderation failed: $e', isError: true);
+      }
     }
-    noteCtrl.dispose();
+    disposeAfterDialogTransition([noteCtrl]);
   }
 
   Future<void> _addAtsFeedDialog(Map<String, dynamic> cur) async {
@@ -1422,21 +1428,27 @@ class _AdminJobsModerationPageState extends ConsumerState<AdminJobsModerationPag
       ),
     );
     if (ok == true && orgCtrl.text.trim().isNotEmpty) {
+      final rawUrl = urlCtrl.text.trim();
+      final parsedUri = SecurityValidators.parseSafeExternalUri(rawUrl);
+      if (parsedUri == null || parsedUri.scheme != 'https') {
+        showAppSnackBar('Feed / Webhook endpoint must be a valid https:// URL.', isError: true);
+        disposeAfterDialogTransition([orgCtrl, urlCtrl]);
+        return;
+      }
       final list = List<Map<String, dynamic>>.from(
         (cur['items'] as List? ?? const []).map((e) => Map<String, dynamic>.from(e as Map)),
       );
       list.insert(0, {
         'provider': provider,
         'org': orgCtrl.text.trim(),
-        'url': urlCtrl.text.trim(),
+        'url': parsedUri.toString(),
         'status': 'healthy',
         'last_sync': DateTime.now().toIso8601String(),
       });
       await ref.read(adminRepositoryProvider).saveSystemSetting('external_ats_feeds', {'items': list}, description: 'External ATS Sync Pipelines');
       ref.invalidate(adminSystemSettingProvider('external_ats_feeds'));
     }
-    orgCtrl.dispose();
-    urlCtrl.dispose();
+    disposeAfterDialogTransition([orgCtrl, urlCtrl]);
   }
 
   @override
@@ -1893,8 +1905,7 @@ class _AdminUsersGovernancePageState extends ConsumerState<AdminUsersGovernanceP
       await ref.read(adminRepositoryProvider).saveSystemSetting('corporate_subsidiary_map', {'items': list}, description: 'Corporate subsidiary blocklist mapping');
       ref.invalidate(adminSystemSettingProvider('corporate_subsidiary_map'));
     }
-    parentCtrl.dispose();
-    childCtrl.dispose();
+    disposeAfterDialogTransition([parentCtrl, childCtrl]);
   }
 
   Future<void> _showRbacDialog(Map<String, dynamic> u, List<String> currentRoles) async {

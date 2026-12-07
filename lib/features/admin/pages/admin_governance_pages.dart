@@ -6,6 +6,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
+import '../../../core/security/security_validators.dart';
+import '../../../core/ui/app_messenger.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/widgets/naukri_pickers.dart';
 import '../../../shared/widgets/naukri_skeletons.dart';
@@ -53,7 +55,7 @@ class _AdminModerationInboxPageState extends ConsumerState<AdminModerationInboxP
       ref.invalidate(adminFraudReportsProvider);
       ref.invalidate(adminStatsProvider);
     }
-    noteCtrl.dispose();
+    disposeAfterDialogTransition([noteCtrl]);
   }
 
   @override
@@ -393,8 +395,7 @@ class _AdminSettingsAuditPageState extends ConsumerState<AdminSettingsAuditPage>
         if (mounted) setState(() => _savingBanner = false);
       }
     }
-    titleCtrl.dispose();
-    msgCtrl.dispose();
+    disposeAfterDialogTransition([titleCtrl, msgCtrl]);
   }
 
   Future<void> _addWebhookDialog(Map<String, dynamic> cur) async {
@@ -433,13 +434,20 @@ class _AdminSettingsAuditPageState extends ConsumerState<AdminSettingsAuditPage>
       ),
     );
     if (ok == true && partnerCtrl.text.trim().isNotEmpty) {
+      final rawUrl = urlCtrl.text.trim();
+      final parsedUri = SecurityValidators.parseSafeExternalUri(rawUrl);
+      if (parsedUri == null || parsedUri.scheme != 'https') {
+        showAppSnackBar('Webhook callback URL must be a valid https:// URL.', isError: true);
+        disposeAfterDialogTransition([partnerCtrl, urlCtrl]);
+        return;
+      }
       final list = List<Map<String, dynamic>>.from(
         (cur['items'] as List? ?? const []).map((e) => Map<String, dynamic>.from(e as Map)),
       );
       final tokenSuffix = (100000 + math.Random().nextInt(899999)).toString();
       list.insert(0, {
         'partner': partnerCtrl.text.trim(),
-        'url': urlCtrl.text.trim(),
+        'url': parsedUri.toString(),
         'event': event,
         'api_key_masked': 'nk_live_••••••••$tokenSuffix',
         'delivery_status': '200 OK',
@@ -448,8 +456,7 @@ class _AdminSettingsAuditPageState extends ConsumerState<AdminSettingsAuditPage>
       await ref.read(adminRepositoryProvider).saveSystemSetting('developer_webhooks', {'items': list}, description: 'B2B Partner API Keys & Webhooks');
       ref.invalidate(adminSystemSettingProvider('developer_webhooks'));
     }
-    partnerCtrl.dispose();
-    urlCtrl.dispose();
+    disposeAfterDialogTransition([partnerCtrl, urlCtrl]);
   }
 
   @override
@@ -748,8 +755,7 @@ class _FraudRulesBotDefenseTab extends ConsumerWidget {
       await ref.read(adminRepositoryProvider).saveSystemSetting('blocked_ips', {'items': list}, description: 'Bot / Scraping IP Blocklist');
       ref.invalidate(adminSystemSettingProvider('blocked_ips'));
     }
-    ipCtrl.dispose();
-    reasonCtrl.dispose();
+    disposeAfterDialogTransition([ipCtrl, reasonCtrl]);
   }
 
   @override
@@ -844,8 +850,7 @@ class _DpdpLegalComplianceTab extends ConsumerWidget {
       await ref.read(adminRepositoryProvider).saveSystemSetting('legal_requests', {'items': list}, description: 'Law Enforcement & DPDP Legal Compliance Queue');
       ref.invalidate(adminSystemSettingProvider('legal_requests'));
     }
-    refCtrl.dispose();
-    agencyCtrl.dispose();
+    disposeAfterDialogTransition([refCtrl, agencyCtrl]);
   }
 
   @override

@@ -1,0 +1,58 @@
+name: Flutter CI & Mobile Agent Artifact
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  analyze_test_and_build_apk:
+    name: Analyze, Test & Build APK (com.rct.naukrinext)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Dart/Flutter dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Run Flutter unit & widget tests
+        run: flutter test
+
+      - name: Build Debug APK for Mobile Agent Testers
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://vcbytyappxbhekqmramg.supabase.co' }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::warning::SUPABASE_ANON_KEY secret is not set; building APK without compile-time key."
+          fi
+          flutter build apk --debug \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+
+      - name: Upload APK + Agent Brief for pierridotite/mobile-agent-testers
+        uses: actions/upload-artifact@v4
+        with:
+          name: naukrinext-mobile-agent-bundle
+          path: |
+            build/app/outputs/flutter-apk/app-debug.apk
+            briefs/naukrinext-focus.md

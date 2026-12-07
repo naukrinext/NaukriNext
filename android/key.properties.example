@@ -1,0 +1,6 @@
+# Copy this file to android/key.properties (do NOT commit android/key.properties or *.jks to Git).
+# storeFile is relative to android/app/ (e.g., ../upload-keystore.jks if stored in android/upload-keystore.jks).
+storePassword=REPLACE_WITH_KEYSTORE_PASSWORD
+keyPassword=REPLACE_WITH_KEY_PASSWORD
+keyAlias=upload
+storeFile=../upload-keystore.jks

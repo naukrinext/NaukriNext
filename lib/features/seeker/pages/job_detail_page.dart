@@ -8,6 +8,7 @@ import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
 import '../../../core/security/security_validators.dart';
+import '../../../core/ui/app_messenger.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/models/job_models.dart';
 import '../../../shared/widgets/naukri_pickers.dart';
@@ -57,10 +58,8 @@ class _JobDetailPageState extends ConsumerState<JobDetailPage> {
         });
       }
     } catch (e) {
-      if (mounted) {
-        setState(() => _loading = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error loading job: $e')));
-      }
+      if (mounted) setState(() => _loading = false);
+      showAppSnackBar('Error loading job: $e', isError: true);
     }
   }
 
@@ -281,11 +280,10 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
   }
 
   Future<void> _checkFollowStatus() async {
-    final auth = ref.read(authControllerProvider);
-    if (!auth.isSignedIn) return;
+    final client = ref.read(supabaseClientProvider);
+    final uid = ref.read(authControllerProvider).profile?.id ?? client.auth.currentUser?.id;
+    if (uid == null) return;
     try {
-      final client = ref.read(supabaseClientProvider);
-      final uid = auth.profile!.id;
       final results = await Future.wait<dynamic>([
         client.from('org_followers').select().eq('organization_id', widget.job.organizationId).eq('user_id', uid).maybeSingle(),
         if (widget.job.postedBy != null)
@@ -317,9 +315,7 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
           );
       if (mounted) setState(() => _atsResult = res);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ATS Analyzer error: $e')));
-      }
+      showAppSnackBar('ATS Analyzer error: $e', isError: true);
     } finally {
       if (mounted) setState(() => _analyzingAts = false);
     }
@@ -334,7 +330,7 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
       widget.onJobUpdated?.call(j.copyWith(isSaved: next));
       ref.invalidate(seekerSavedJobsProvider);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
             content: Text(next ? 'Saved "${j.title}" to Saved Jobs.' : 'Removed "${j.title}" from Saved Jobs.'),
             action: next
@@ -347,7 +343,7 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
         );
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      showAppSnackBar('$e', isError: true);
     }
   }
 
@@ -500,16 +496,14 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
                           widget.onJobUpdated?.call(
                             widget.job.copyWith(hasApplied: true, applicantsCount: widget.job.applicantsCount + 1),
                           );
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Application submitted! Track live progress in Applications.')),
-                            );
+                          if (ctx.mounted) {
+                            FocusScope.of(ctx).unfocus();
+                            Navigator.pop(ctx);
                           }
+                          showAppSnackBar('Application submitted! Track live progress in Applications.');
                         } catch (e) {
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'), backgroundColor: NaukriColors.rose));
-                          }
+                          if (ctx.mounted) setModalState(() => submitting = false);
+                          showAppSnackBar('$e', isError: true);
                         }
                       },
                 child: const Text('Submit Application'),
@@ -519,7 +513,7 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
         },
       ),
     );
-    coverCtrl.dispose();
+    disposeAfterDialogTransition([coverCtrl]);
   }
 
   Future<void> _openRecruiterConnectModal() async {
@@ -528,7 +522,7 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
       return;
     }
     if (widget.job.postedBy == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Direct recruiter profile is private for this mandate.')));
+      showAppSnackBar('Direct recruiter profile is private for this mandate.');
       return;
     }
     final msgCtrl = TextEditingController(
@@ -563,7 +557,7 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (mounted) context.go('/seeker/inbox');
               } catch (e) {
-                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                showAppSnackBar('$e', isError: true);
               }
             },
             child: const Text('Send Direct Message'),
@@ -571,7 +565,7 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
         ],
       ),
     );
-    msgCtrl.dispose();
+    disposeAfterDialogTransition([msgCtrl]);
   }
 
   Future<void> _openFraudReportDialog() async {
@@ -581,6 +575,7 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
     }
     String reason = 'Asking for registration/security fee';
     final detailCtrl = TextEditingController();
+    bool submitting = false;
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -605,28 +600,37 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: submitting ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: NaukriColors.rose),
-              onPressed: () async {
-                await ref.read(seekerRepositoryProvider).reportFraud(
-                      targetType: 'job',
-                      targetId: widget.job.id.toString(),
-                      reason: reason,
-                      details: detailCtrl.text.trim(),
-                    );
-                if (ctx.mounted) Navigator.pop(ctx);
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report logged for Trust & Safety review.')));
-                }
-              },
-              child: const Text('Submit Report'),
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      setS(() => submitting = true);
+                      try {
+                        await ref.read(seekerRepositoryProvider).reportFraud(
+                              targetType: 'job',
+                              targetId: widget.job.id.toString(),
+                              reason: reason,
+                              details: detailCtrl.text.trim(),
+                            );
+                        if (ctx.mounted) {
+                          FocusScope.of(ctx).unfocus();
+                          Navigator.pop(ctx);
+                        }
+                        showAppSnackBar('Report logged for Trust & Safety review.');
+                      } catch (e) {
+                        if (ctx.mounted) setS(() => submitting = false);
+                        showAppSnackBar('Could not submit report: $e', isError: true);
+                      }
+                    },
+              child: Text(submitting ? 'Submitting...' : 'Submit Report'),
             ),
           ],
         ),
       ),
     );
-    detailCtrl.dispose();
+    disposeAfterDialogTransition([detailCtrl]);
   }
 
   @override
@@ -1063,21 +1067,25 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
                     children: [
                       TextButton.icon(
                         onPressed: () async {
-                          final auth = ref.read(authControllerProvider);
-                          if (!auth.isSignedIn) {
+                          final client = ref.read(supabaseClientProvider);
+                          final uid = ref.read(authControllerProvider).profile?.id ?? client.auth.currentUser?.id;
+                          if (uid == null) {
                             context.go('/auth');
                             return;
                           }
-                          final client = ref.read(supabaseClientProvider);
-                          if (_isFollowingOrg) {
-                            await client.from('org_followers').delete().eq('organization_id', j.organizationId).eq('user_id', auth.profile!.id);
-                          } else {
-                            await client.from('org_followers').upsert({'organization_id': j.organizationId, 'user_id': auth.profile!.id});
+                          try {
+                            if (_isFollowingOrg) {
+                              await client.from('org_followers').delete().eq('organization_id', j.organizationId).eq('user_id', uid);
+                            } else {
+                              await client.from('org_followers').upsert({'organization_id': j.organizationId, 'user_id': uid});
+                            }
+                            ref.invalidate(seekerFollowingFeedProvider);
+                            ref.invalidate(seekerCompanyDetailsProvider(j.organizationId));
+                            ref.invalidate(seekerProfileBundleProvider);
+                            if (mounted) setState(() => _isFollowingOrg = !_isFollowingOrg);
+                          } catch (e) {
+                            showAppSnackBar('Could not update follow status: $e', isError: true);
                           }
-                          ref.invalidate(seekerFollowingFeedProvider);
-                          ref.invalidate(seekerCompanyDetailsProvider(j.organizationId));
-                          ref.invalidate(seekerProfileBundleProvider);
-                          setState(() => _isFollowingOrg = !_isFollowingOrg);
                         },
                         icon: Icon(_isFollowingOrg ? LucideIcons.circleCheck : LucideIcons.plus, size: 15),
                         label: Text(_isFollowingOrg ? 'Following Co.' : 'Follow Co.'),
@@ -1090,17 +1098,22 @@ class JobDetailPanelState extends ConsumerState<JobDetailPanel> {
                         ),
                         TextButton.icon(
                           onPressed: () async {
-                            final auth = ref.read(authControllerProvider);
-                            if (!auth.isSignedIn) {
+                            final client = ref.read(supabaseClientProvider);
+                            final uid = ref.read(authControllerProvider).profile?.id ?? client.auth.currentUser?.id;
+                            if (uid == null) {
                               context.go('/auth');
                               return;
                             }
-                            await ref.read(seekerRepositoryProvider).toggleFollowRecruiter(j.postedBy!, _isFollowingRecruiter);
-                            ref.invalidate(seekerFollowingFeedProvider);
-                            ref.invalidate(seekerPublicRecruitersProvider);
-                            ref.invalidate(seekerFollowedRecruitersProvider);
-                            ref.invalidate(seekerProfileBundleProvider);
-                            setState(() => _isFollowingRecruiter = !_isFollowingRecruiter);
+                            try {
+                              await ref.read(seekerRepositoryProvider).toggleFollowRecruiter(j.postedBy!, _isFollowingRecruiter);
+                              ref.invalidate(seekerFollowingFeedProvider);
+                              ref.invalidate(seekerPublicRecruitersProvider);
+                              ref.invalidate(seekerFollowedRecruitersProvider);
+                              ref.invalidate(seekerProfileBundleProvider);
+                              if (mounted) setState(() => _isFollowingRecruiter = !_isFollowingRecruiter);
+                            } catch (e) {
+                              showAppSnackBar('Could not update recruiter follow status: $e', isError: true);
+                            }
                           },
                           icon: Icon(_isFollowingRecruiter ? LucideIcons.circleCheck : LucideIcons.user, size: 15),
                           label: Text(_isFollowingRecruiter ? 'Following HR' : 'Follow HR'),

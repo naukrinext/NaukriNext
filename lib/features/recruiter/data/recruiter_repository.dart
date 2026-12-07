@@ -437,11 +437,15 @@ class RecruiterRepository {
   }
 
   Future<void> togglePinPost(int postId, bool nextPinned) async {
-    await _client.from('feed_posts').update({'is_pinned': nextPinned}).eq('id', postId);
+    final uid = _uid;
+    if (uid == null) throw Exception('Not signed in');
+    await _client.from('feed_posts').update({'is_pinned': nextPinned}).eq('id', postId).eq('author_id', uid);
   }
 
   Future<void> deleteFeedPost(int postId) async {
-    await _client.from('feed_posts').delete().eq('id', postId);
+    final uid = _uid;
+    if (uid == null) throw Exception('Not signed in');
+    await _client.from('feed_posts').delete().eq('id', postId).eq('author_id', uid);
   }
 
   Future<int> openChatWithCandidate({required int orgId, required String candidateId, required int jobId, required String initialMessage}) async {
@@ -523,6 +527,8 @@ class RecruiterRepository {
   }
 
   Future<void> deleteSavedResdexSearch(int id) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Not signed in');
     await _client.from('resdex_saved_searches').delete().eq('id', id);
   }
 

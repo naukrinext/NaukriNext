@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +8,7 @@ import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
 import '../../../core/security/security_validators.dart';
+import '../../../core/ui/app_messenger.dart';
 import '../../../shared/widgets/naukri_motion.dart';
 import '../../../shared/widgets/naukri_widgets.dart';
 
@@ -61,14 +63,10 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
       if (_isRegister) {
         if (SecurityValidators.isDisposableEmail(email)) {
           setState(() => _loading = false);
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Temporary or disposable email domains are blocked. Use a permanent email address.'),
-                backgroundColor: NaukriColors.rose,
-              ),
-            );
-          }
+          showAppSnackBar(
+            'Temporary or disposable email domains are blocked. Use a permanent email address.',
+            isError: true,
+          );
           return;
         }
         final res = await client.auth.signUp(
@@ -85,9 +83,7 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
               _awaitingEmailConfirm = true;
               _loading = false;
             });
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Confirmation link sent to your email. Click the link, then tap Continue.')),
-            );
+            showAppSnackBar('Confirmation link sent to your email. Click the link, then tap Continue.');
           }
           return;
         }
@@ -115,14 +111,52 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
         if (e.message.toLowerCase().contains('not confirmed')) {
           setState(() => _awaitingEmailConfirm = true);
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(SecurityValidators.friendlyAuthError(e.message)), backgroundColor: NaukriColors.rose),
+        showAppSnackBar(SecurityValidators.friendlyAuthError(e.message), isError: true);
+      }
+    } catch (e) {
+      if (mounted) {
+        showAppSnackBar(SecurityValidators.friendlyAuthError(e), isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _signInWithGoogle() async {
+    if (_loading) return;
+    if (_isRegister && _roleIntent == 'recruiter') {
+      showAppSnackBar(
+        'Employer registration requires an official company email & password above (personal Gmail accounts are blocked for Employer workspaces).',
+        isError: true,
+      );
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      final client = ref.read(supabaseClientProvider);
+      final launched = await client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kIsWeb ? null : 'com.rct.naukrinext://login-callback',
+        authScreenLaunchMode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        showAppSnackBar(
+          'Could not open Google sign-in. Please verify Google Auth is enabled in Supabase.',
+          isError: true,
+        );
+      }
+    } on AuthException catch (e) {
+      if (mounted) {
+        showAppSnackBar(
+          SecurityValidators.friendlyAuthError(e.message),
+          isError: true,
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(SecurityValidators.friendlyAuthError(e)), backgroundColor: NaukriColors.rose),
+        showAppSnackBar(
+          SecurityValidators.friendlyAuthError(e),
+          isError: true,
         );
       }
     } finally {
@@ -144,9 +178,11 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
       }
     } on AuthException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(SecurityValidators.friendlyAuthError(e.message)), backgroundColor: NaukriColors.rose),
-        );
+        showAppSnackBar(SecurityValidators.friendlyAuthError(e.message), isError: true);
+      }
+    } catch (e) {
+      if (mounted) {
+        showAppSnackBar(SecurityValidators.friendlyAuthError(e), isError: true);
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -458,6 +494,36 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
                               ? (_roleIntent == 'recruiter' ? 'Continue to Employer Setup' : 'Register & Start Onboarding')
                               : 'Login to Naukri Next',
                         ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  const Expanded(child: Divider()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Text(
+                      'or',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: NaukriColors.slateText),
+                    ),
+                  ),
+                  const Expanded(child: Divider()),
+                ],
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: OutlinedButton.icon(
+                  onPressed: _loading ? null : _signInWithGoogle,
+                  icon: const Icon(LucideIcons.globe, size: 18),
+                  label: Text(
+                    _isRegister
+                        ? (_roleIntent == 'recruiter'
+                            ? 'Company Email Required for Employers'
+                            : 'Continue with Google (Job Seeker)')
+                        : 'Sign in with Google',
+                  ),
                 ),
               ),
             ],

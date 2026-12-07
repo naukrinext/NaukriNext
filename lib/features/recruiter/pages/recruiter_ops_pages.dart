@@ -61,8 +61,7 @@ class _TalentPoolsVendorsQrPageState extends ConsumerState<TalentPoolsVendorsQrP
       await ref.read(recruiterRepositoryProvider).createTalentPool(orgId, nameCtrl.text.trim(), descCtrl.text.trim());
       ref.invalidate(recruiterTalentPoolsProvider);
     }
-    nameCtrl.dispose();
-    descCtrl.dispose();
+    disposeAfterDialogTransition([nameCtrl, descCtrl]);
   }
 
   Future<void> _createQrDrive(int orgId) async {
@@ -119,9 +118,7 @@ class _TalentPoolsVendorsQrPageState extends ConsumerState<TalentPoolsVendorsQrP
           );
       ref.invalidate(recruiterQrDrivesProvider);
     }
-    titleCtrl.dispose();
-    codeCtrl.dispose();
-    venueCtrl.dispose();
+    disposeAfterDialogTransition([titleCtrl, codeCtrl, venueCtrl]);
   }
 
   @override
@@ -1222,7 +1219,7 @@ class _MicrositeReviewsTabState extends ConsumerState<_MicrositeReviewsTab> {
                                 }).eq('id', r['id']);
                                 ref.invalidate(recruiterOrgReviewsProvider(orgId));
                               }
-                              ctrl.dispose();
+                              disposeAfterDialogTransition([ctrl]);
                             },
                             icon: const Icon(LucideIcons.messageSquare, size: 14),
                             label: const Text('Post Official Reply'),

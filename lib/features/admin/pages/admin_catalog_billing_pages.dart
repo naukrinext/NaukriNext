@@ -94,11 +94,7 @@ class _AdminBillingLedgerPageState extends ConsumerState<AdminBillingLedgerPage>
           );
       ref.invalidate(adminPlansProvider);
     }
-    codeCtrl.dispose();
-    nameCtrl.dispose();
-    priceCtrl.dispose();
-    daysCtrl.dispose();
-    featsCtrl.dispose();
+    disposeAfterDialogTransition([codeCtrl, nameCtrl, priceCtrl, daysCtrl, featsCtrl]);
   }
 
   Future<void> _showEditPlanDialog(Map<String, dynamic> p) async {
@@ -136,7 +132,7 @@ class _AdminBillingLedgerPageState extends ConsumerState<AdminBillingLedgerPage>
           );
       ref.invalidate(adminPlansProvider);
     }
-    priceCtrl.dispose();
+    disposeAfterDialogTransition([priceCtrl]);
   }
 
   Future<void> _showCreatePromoDialog() async {
@@ -187,9 +183,7 @@ class _AdminBillingLedgerPageState extends ConsumerState<AdminBillingLedgerPage>
           );
       ref.invalidate(adminPromoCodesProvider);
     }
-    codeCtrl.dispose();
-    pctCtrl.dispose();
-    usesCtrl.dispose();
+    disposeAfterDialogTransition([codeCtrl, pctCtrl, usesCtrl]);
   }
 
   @override
@@ -474,9 +468,7 @@ class _SkillsTabState extends ConsumerState<_SkillsTab> {
       ref.invalidate(adminSkillsProvider);
       ref.invalidate(taxonomyProvider);
     }
-    nameCtrl.dispose();
-    catCtrl.dispose();
-    aliasCtrl.dispose();
+    disposeAfterDialogTransition([nameCtrl, catCtrl, aliasCtrl]);
   }
 
   @override
@@ -562,8 +554,7 @@ class _LocationsTabState extends ConsumerState<_LocationsTab> {
       ref.invalidate(adminLocationsProvider);
       ref.invalidate(taxonomyProvider);
     }
-    cityCtrl.dispose();
-    stateCtrl.dispose();
+    disposeAfterDialogTransition([cityCtrl, stateCtrl]);
   }
 
   @override
@@ -662,7 +653,7 @@ class _SimpleMasterTab extends ConsumerWidget {
                   if (ok == true && ctrl.text.trim().isNotEmpty) {
                     await onAdd(ctrl.text.trim());
                   }
-                  ctrl.dispose();
+                  disposeAfterDialogTransition([ctrl]);
                 },
                 icon: const Icon(LucideIcons.plus, size: 15),
                 label: const Text('Add Entry'),
@@ -749,7 +740,7 @@ class _RolesMasterTab extends ConsumerWidget {
                     await ref.read(adminRepositoryProvider).addRoleMaster(departmentId: deptId, name: ctrl.text);
                     ref.invalidate(adminRolesMasterProvider);
                   }
-                  ctrl.dispose();
+                  disposeAfterDialogTransition([ctrl]);
                 },
                 icon: const Icon(LucideIcons.plus, size: 15),
                 label: const Text('Add Role'),
@@ -838,8 +829,7 @@ class _InstitutesTab extends ConsumerWidget {
                     ref.invalidate(adminInstitutesProvider);
                     ref.invalidate(taxonomyProvider);
                   }
-                  nameCtrl.dispose();
-                  cityCtrl.dispose();
+                  disposeAfterDialogTransition([nameCtrl, cityCtrl]);
                 },
                 icon: const Icon(LucideIcons.plus, size: 15),
                 label: const Text('Add Institute'),
@@ -947,11 +937,7 @@ class _AdminAssessmentsCmsPageState extends ConsumerState<AdminAssessmentsCmsPag
           );
       ref.invalidate(adminAssessmentsProvider);
     }
-    titleCtrl.dispose();
-    skillCtrl.dispose();
-    descCtrl.dispose();
-    durCtrl.dispose();
-    passCtrl.dispose();
+    disposeAfterDialogTransition([titleCtrl, skillCtrl, descCtrl, durCtrl, passCtrl]);
   }
 
   Future<void> _addMini() async {
@@ -1009,10 +995,7 @@ class _AdminAssessmentsCmsPageState extends ConsumerState<AdminAssessmentsCmsPag
           );
       ref.invalidate(adminCmsMinisProvider);
     }
-    titleCtrl.dispose();
-    subCtrl.dispose();
-    tagCtrl.dispose();
-    bodyCtrl.dispose();
+    disposeAfterDialogTransition([titleCtrl, subCtrl, tagCtrl, bodyCtrl]);
   }
 
   @override
@@ -1165,10 +1148,7 @@ class _SalesQuotesTab extends ConsumerWidget {
       await ref.read(adminRepositoryProvider).saveSystemSetting('sales_custom_quotes', {'items': list}, description: 'B2B Custom Deal Desk Quotes');
       ref.invalidate(adminSystemSettingProvider('sales_custom_quotes'));
     }
-    clientCtrl.dispose();
-    postsCtrl.dispose();
-    resdexCtrl.dispose();
-    amtCtrl.dispose();
+    disposeAfterDialogTransition([clientCtrl, postsCtrl, resdexCtrl, amtCtrl]);
   }
 
   @override
@@ -1407,8 +1387,7 @@ class _ZeroResultFeedbackTab extends ConsumerWidget {
       await ref.read(adminRepositoryProvider).saveSystemSetting('search_zero_results', {'items': list}, description: 'Zero-result query & AI parser taxonomy fixes');
       ref.invalidate(adminSystemSettingProvider('search_zero_results'));
     }
-    qCtrl.dispose();
-    mapCtrl.dispose();
+    disposeAfterDialogTransition([qCtrl, mapCtrl]);
   }
 
   @override
@@ -1498,9 +1477,7 @@ class _HomepageAdsTab extends ConsumerWidget {
       await ref.read(adminRepositoryProvider).saveSystemSetting('ad_slots', {'items': list}, description: 'Sponsored Employer Ad Tech Slots');
       ref.invalidate(adminSystemSettingProvider('ad_slots'));
     }
-    sponsorCtrl.dispose();
-    slotCtrl.dispose();
-    ctrCtrl.dispose();
+    disposeAfterDialogTransition([sponsorCtrl, slotCtrl, ctrCtrl]);
   }
 
   @override
@@ -1593,8 +1570,11 @@ class _HomepageAdsTab extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         const Text('Ad-Tech Sponsored Slots', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
                         FilledButton.icon(
@@ -1666,9 +1646,7 @@ class _BlogSeoTab extends ConsumerWidget {
       await ref.read(adminRepositoryProvider).saveSystemSetting('seo_pages', {'items': list}, description: 'Programmatic SEO Landing Pages & Career Blog');
       ref.invalidate(adminSystemSettingProvider('seo_pages'));
     }
-    slugCtrl.dispose();
-    titleCtrl.dispose();
-    descCtrl.dispose();
+    disposeAfterDialogTransition([slugCtrl, titleCtrl, descCtrl]);
   }
 
   @override

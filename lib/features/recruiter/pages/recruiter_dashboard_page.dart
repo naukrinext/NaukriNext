@@ -8,6 +8,7 @@ import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
 import '../../../core/security/security_validators.dart';
+import '../../../core/ui/app_messenger.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/models/job_models.dart';
 import '../../../shared/models/resdex_models.dart';
@@ -1239,6 +1240,7 @@ class _RecruiterDashboardPageState extends ConsumerState<RecruiterDashboardPage>
           primaryLabel: 'Save Profile',
           saving: saving,
           maxWidth: 560,
+          managedDisposables: [nameCtrl, webCtrl, cityCtrl, aboutCtrl],
           onSave: () async {
             if (nameCtrl.text.trim().isEmpty) return;
             final web = webCtrl.text.trim();
@@ -1304,20 +1306,28 @@ class _RecruiterDashboardPageState extends ConsumerState<RecruiterDashboardPage>
                     onPressed: saving
                         ? null
                         : () async {
-                            final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['png', 'jpg', 'jpeg', 'webp']);
-                            if (file == null) return;
-                            final bytes = await file.readAsBytes();
-                            if (bytes.isEmpty) return;
                             setS(() => saving = true);
                             try {
+                              final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['png', 'jpg', 'jpeg', 'webp']);
+                              if (file == null) {
+                                if (ctx.mounted) setS(() => saving = false);
+                                return;
+                              }
+                              final bytes = await file.readAsBytes();
+                              if (bytes.isEmpty) {
+                                if (ctx.mounted) setS(() => saving = false);
+                                return;
+                              }
                               final url = await ref.read(recruiterRepositoryProvider).uploadOrgLogo(orgId: org.id, fileName: file.name, bytes: bytes);
-                              setS(() {
-                                logoUrl = url;
-                                saving = false;
-                              });
+                              if (ctx.mounted) {
+                                setS(() {
+                                  logoUrl = url;
+                                  saving = false;
+                                });
+                              }
                             } catch (e) {
-                              setS(() => saving = false);
-                              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Logo upload failed: $e')));
+                              if (ctx.mounted) setS(() => saving = false);
+                              showAppSnackBar('Logo upload failed: $e', isError: true);
                             }
                           },
                     icon: const Icon(LucideIcons.upload, size: 15),
@@ -1390,10 +1400,6 @@ class _RecruiterDashboardPageState extends ConsumerState<RecruiterDashboardPage>
         ),
       ),
     );
-    nameCtrl.dispose();
-    webCtrl.dispose();
-    cityCtrl.dispose();
-    aboutCtrl.dispose();
   }
 
   Future<void> _openEditVcardDialog(int orgId) async {
@@ -1410,6 +1416,7 @@ class _RecruiterDashboardPageState extends ConsumerState<RecruiterDashboardPage>
           primaryLabel: 'Save vCard',
           saving: saving,
           maxWidth: 480,
+          managedDisposables: [desigCtrl, bioCtrl],
           onSave: () async {
             setS(() => saving = true);
             try {
@@ -1453,8 +1460,6 @@ class _RecruiterDashboardPageState extends ConsumerState<RecruiterDashboardPage>
         ),
       ),
     );
-    desigCtrl.dispose();
-    bioCtrl.dispose();
   }
 
   Future<void> _openComposePostDialog(int orgId, List<JobPosting> jobs) async {
@@ -1474,6 +1479,7 @@ class _RecruiterDashboardPageState extends ConsumerState<RecruiterDashboardPage>
           primaryLabel: 'Publish Post',
           saving: saving,
           maxWidth: 500,
+          managedDisposables: [titleCtrl, bodyCtrl, tagsCtrl],
           onSave: () async {
             if (titleCtrl.text.trim().isEmpty || bodyCtrl.text.trim().isEmpty) return;
             setS(() => saving = true);
@@ -1543,9 +1549,6 @@ class _RecruiterDashboardPageState extends ConsumerState<RecruiterDashboardPage>
         ),
       ),
     );
-    titleCtrl.dispose();
-    bodyCtrl.dispose();
-    tagsCtrl.dispose();
   }
 }
 

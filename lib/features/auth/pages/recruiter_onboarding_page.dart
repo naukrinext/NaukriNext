@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
 import '../../../core/security/security_validators.dart';
+import '../../../core/ui/app_messenger.dart';
 import '../../../shared/services/file_compression_service.dart';
 import '../../../shared/services/resume_smart_parser.dart';
 import '../../../shared/widgets/naukri_pickers.dart';
@@ -39,6 +40,7 @@ class _RecruiterOnboardingPageState extends ConsumerState<RecruiterOnboardingPag
   String? _kycCompressionLabel;
   String? _kycContentType;
   Uint8List? _kycBytes;
+  bool _pickingKyc = false;
   bool _submitting = false;
 
   @override
@@ -55,11 +57,14 @@ class _RecruiterOnboardingPageState extends ConsumerState<RecruiterOnboardingPag
   }
 
   Future<void> _pickKycDoc() async {
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['pdf', 'png', 'jpg', 'jpeg'],
-    );
-    if (file != null) {
+    if (_pickingKyc || _submitting) return;
+    setState(() => _pickingKyc = true);
+    try {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'png', 'jpg', 'jpeg'],
+      );
+      if (file == null) return;
       final bytes = await file.readAsBytes();
       final check = SecurityValidators.validateUploadFile(
         fileName: file.name,
@@ -67,11 +72,7 @@ class _RecruiterOnboardingPageState extends ConsumerState<RecruiterOnboardingPag
         kind: UploadKind.kycDocument,
       );
       if (!check.isValid) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(check.error!), backgroundColor: NaukriColors.rose),
-          );
-        }
+        showAppSnackBar(check.error ?? 'Invalid KYC document.', isError: true);
         return;
       }
       var kycText = '';
@@ -93,6 +94,10 @@ class _RecruiterOnboardingPageState extends ConsumerState<RecruiterOnboardingPag
           _kycCompressionLabel = '${compressed.fileName} (${compressed.summaryLabel})';
         });
       }
+    } catch (e) {
+      showAppSnackBar('Could not attach KYC document: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _pickingKyc = false);
     }
   }
 
@@ -146,18 +151,12 @@ class _RecruiterOnboardingPageState extends ConsumerState<RecruiterOnboardingPag
 
       await client.auth.refreshSession();
       await ref.read(authControllerProvider.notifier).reloadSession();
+      showAppSnackBar('Employer workspace created with trial credits! Pending KYC verification for public launch.');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Employer workspace created with trial credits! Pending KYC verification for public launch.')),
-        );
         context.go('/recruiter');
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error creating workspace: $e'), backgroundColor: NaukriColors.rose),
-        );
-      }
+      showAppSnackBar('Error creating workspace: $e', isError: true);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -168,7 +167,19 @@ class _RecruiterOnboardingPageState extends ConsumerState<RecruiterOnboardingPag
     final industries = ref.watch(taxonomyProvider).value?.industries ?? ['Software Product & SaaS', 'FinTech & Banking', 'IT Services & Consulting'];
 
     return Scaffold(
-      appBar: AppBar(title: const NaukriBrandLogo(portalLabel: 'EMPLOYER & KYC SETUP', compact: true)),
+      appBar: AppBar(
+        title: const NaukriBrandLogo(portalLabel: 'EMPLOYER & KYC SETUP', compact: true),
+        actions: [
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: () async {
+              await ref.read(authControllerProvider.notifier).signOut();
+              if (context.mounted) context.go('/auth');
+            },
+            icon: const Icon(LucideIcons.logOut, size: 18),
+          ),
+        ],
+      ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -316,9 +327,11 @@ class _RecruiterOnboardingPageState extends ConsumerState<RecruiterOnboardingPag
                             ),
                             const SizedBox(height: 10),
                             OutlinedButton.icon(
-                              onPressed: _pickKycDoc,
+                              onPressed: _pickingKyc || _submitting ? null : _pickKycDoc,
                               icon: const Icon(LucideIcons.upload, size: 16),
-                              label: Text(_kycCompressionLabel ?? _kycFileName ?? 'Upload GST / Incorporation Certificate (PDF/JPG)'),
+                              label: Text(_pickingKyc
+                                  ? 'Processing document...'
+                                  : (_kycCompressionLabel ?? _kycFileName ?? 'Upload GST / Incorporation Certificate (PDF/JPG)')),
                             ),
                           ],
                         ),

@@ -219,129 +219,171 @@ class FeedPostCard extends StatelessWidget {
 }
 
 Future<void> showPostCommentsSheet(BuildContext context, WidgetRef ref, FeedPostItem post, {VoidCallback? onUpdated}) async {
-  final commentCtrl = TextEditingController();
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (ctx) {
-      return Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-        child: StatefulBuilder(
-          builder: (ctx, setS) {
-            return SizedBox(
-              height: 440,
-              child: Column(
+    builder: (ctx) => _PostCommentsSheetBody(
+      post: post,
+      onUpdated: onUpdated,
+      onRequireAuth: () {
+        Navigator.pop(ctx);
+        context.go('/auth');
+      },
+    ),
+  );
+}
+
+class _PostCommentsSheetBody extends ConsumerStatefulWidget {
+  const _PostCommentsSheetBody({
+    required this.post,
+    required this.onRequireAuth,
+    this.onUpdated,
+  });
+
+  final FeedPostItem post;
+  final VoidCallback onRequireAuth;
+  final VoidCallback? onUpdated;
+
+  @override
+  ConsumerState<_PostCommentsSheetBody> createState() => _PostCommentsSheetBodyState();
+}
+
+class _PostCommentsSheetBodyState extends ConsumerState<_PostCommentsSheetBody> {
+  final _commentCtrl = TextEditingController();
+  bool _posting = false;
+
+  @override
+  void dispose() {
+    _commentCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final post = widget.post;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SizedBox(
+        height: 440,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 10, 8),
+              child: Row(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 10, 8),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text('Discussion · ${post.title}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                        ),
-                        IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
-                      ],
-                    ),
-                  ),
-                  const Divider(height: 1),
                   Expanded(
-                    child: FutureBuilder<List<FeedPostCommentItem>>(
-                      future: ref.read(seekerRepositoryProvider).fetchPostComments(post.id),
-                      builder: (_, snap) {
-                        if (snap.connectionState == ConnectionState.waiting) {
-                          return const Center(child: CircularProgressIndicator());
-                        }
-                        final comments = snap.data ?? const [];
-                        if (comments.isEmpty) {
-                          return const NaukriEmptyState(
-                            icon: LucideIcons.messageCircle,
-                            title: 'No Comments Yet',
-                            subtitle: 'Ask a question about this role, tech stack, or hiring timeline.',
-                          );
-                        }
-                        return ListView.separated(
-                          padding: const EdgeInsets.all(14),
-                          itemCount: comments.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 8),
-                          itemBuilder: (_, i) {
-                            final c = comments[i];
-                            return Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                CircleAvatar(
-                                  radius: 15,
-                                  backgroundColor: NaukriColors.primaryBlueTint,
-                                  child: Text(c.authorName.isNotEmpty ? c.authorName[0].toUpperCase() : 'U', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Container(
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(color: NaukriColors.canvas, borderRadius: BorderRadius.circular(10)),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Expanded(child: Text(c.authorName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5))),
-                                            Text(NaukriFormatters.formatRelativeTime(c.createdAt), style: const TextStyle(fontSize: 11, color: NaukriColors.mutedText)),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(c.body, style: const TextStyle(fontSize: 13)),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        );
-                      },
-                    ),
+                    child: Text('Discussion · ${post.title}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
                   ),
-                  const Divider(height: 1),
-                  Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: commentCtrl,
-                            decoration: const InputDecoration(hintText: 'Write a question or comment...', isDense: true),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton(
-                          onPressed: () async {
-                            final auth = ref.read(authControllerProvider);
-                            if (!auth.isSignedIn) {
-                              Navigator.pop(ctx);
-                              context.go('/auth');
-                              return;
-                            }
-                            if (commentCtrl.text.trim().isEmpty) return;
-                            await ref.read(seekerRepositoryProvider).addPostComment(post.id, commentCtrl.text);
-                            commentCtrl.clear();
-                            ref.invalidate(seekerFollowingFeedProvider);
-                            onUpdated?.call();
-                            setS(() {});
-                          },
-                          child: const Text('Post'),
-                        ),
-                      ],
-                    ),
+                  IconButton(
+                    onPressed: () {
+                      FocusScope.of(context).unfocus();
+                      Navigator.pop(context);
+                    },
+                    icon: const Icon(Icons.close),
                   ),
                 ],
               ),
-            );
-          },
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: FutureBuilder<List<FeedPostCommentItem>>(
+                future: ref.read(seekerRepositoryProvider).fetchPostComments(post.id),
+                builder: (_, snap) {
+                  if (snap.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final comments = snap.data ?? const [];
+                  if (comments.isEmpty) {
+                    return const NaukriEmptyState(
+                      icon: LucideIcons.messageCircle,
+                      title: 'No Comments Yet',
+                      subtitle: 'Ask a question about this role, tech stack, or hiring timeline.',
+                    );
+                  }
+                  return ListView.separated(
+                    padding: const EdgeInsets.all(14),
+                    itemCount: comments.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, i) {
+                      final c = comments[i];
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CircleAvatar(
+                            radius: 15,
+                            backgroundColor: NaukriColors.primaryBlueTint,
+                            child: Text(c.authorName.isNotEmpty ? c.authorName[0].toUpperCase() : 'U', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(color: NaukriColors.canvas, borderRadius: BorderRadius.circular(10)),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(child: Text(c.authorName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5))),
+                                      Text(NaukriFormatters.formatRelativeTime(c.createdAt), style: const TextStyle(fontSize: 11, color: NaukriColors.mutedText)),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(c.body, style: const TextStyle(fontSize: 13)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _commentCtrl,
+                      decoration: const InputDecoration(hintText: 'Write a question or comment...', isDense: true),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: _posting
+                        ? null
+                        : () async {
+                            final auth = ref.read(authControllerProvider);
+                            if (!auth.isSignedIn) {
+                              widget.onRequireAuth();
+                              return;
+                            }
+                            if (_commentCtrl.text.trim().isEmpty) return;
+                            setState(() => _posting = true);
+                            try {
+                              await ref.read(seekerRepositoryProvider).addPostComment(post.id, _commentCtrl.text);
+                              _commentCtrl.clear();
+                              ref.invalidate(seekerFollowingFeedProvider);
+                              widget.onUpdated?.call();
+                            } finally {
+                              if (mounted) setState(() => _posting = false);
+                            }
+                          },
+                    child: Text(_posting ? '...' : 'Post'),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-      );
-    },
-  );
-  commentCtrl.dispose();
+      ),
+    );
+  }
 }
 
 Future<void> showRecruiterVCardSheet(BuildContext context, WidgetRef ref, String recruiterUserId) async {

@@ -1176,9 +1176,7 @@ class _PostJobPageState extends ConsumerState<PostJobPage> {
         ),
       ),
     );
-    qCtrl.dispose();
-    optsCtrl.dispose();
-    minValCtrl.dispose();
+    disposeAfterDialogTransition([qCtrl, optsCtrl, minValCtrl]);
   }
 }
 

@@ -6,6 +6,7 @@ import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
 import '../../../core/security/security_validators.dart';
+import '../../../core/ui/app_messenger.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/models/job_models.dart';
 import '../../../shared/models/resdex_models.dart';
@@ -310,7 +311,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
     if (confirm == true) {
       await _transitionStage(app, 'rejected', rejectionCode: code, rejectionNote: noteCtrl.text.trim());
     }
-    noteCtrl.dispose();
+    disposeAfterDialogTransition([noteCtrl]);
   }
 
   Future<void> _openInterviewScheduler(JobApplicationItem app) async {
@@ -422,8 +423,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     }
-    roundCtrl.dispose();
-    linkCtrl.dispose();
+    disposeAfterDialogTransition([roundCtrl, linkCtrl]);
   }
 
   Future<void> _openScorecardDialog(JobApplicationItem app) async {
@@ -498,8 +498,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
       ref.invalidate(recruiterScorecardsProvider);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Scorecard submitted!')));
     }
-    strengthsCtrl.dispose();
-    concernsCtrl.dispose();
+    disposeAfterDialogTransition([strengthsCtrl, concernsCtrl]);
   }
 
   Future<void> _openOfferDialog(JobApplicationItem app) async {
@@ -583,11 +582,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $e')));
       }
     }
-    roleCtrl.dispose();
-    fixedCtrl.dispose();
-    varCtrl.dispose();
-    bonusCtrl.dispose();
-    esopCtrl.dispose();
+    disposeAfterDialogTransition([roleCtrl, fixedCtrl, varCtrl, bonusCtrl, esopCtrl]);
   }
 
   Future<void> _addToPoolDialog(JobApplicationItem app) async {
@@ -636,7 +631,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
       ref.invalidate(recruiterTalentPoolsProvider);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saved to Talent Pool!')));
     }
-    tagCtrl.dispose();
+    disposeAfterDialogTransition([tagCtrl]);
   }
 
   Future<void> _openDirectChatSheet(JobApplicationItem app) async {
@@ -673,6 +668,9 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
                   child: StreamBuilder<List<ChatMessageItem>>(
                     stream: ref.read(recruiterRepositoryProvider).streamConversationMessages(convId),
                     builder: (_, snap) {
+                      if (snap.hasError) {
+                        return Center(child: Text('Could not load chat messages: ${snap.error}'));
+                      }
                       final msgs = snap.data ?? const [];
                       if (msgs.isEmpty) {
                         return const NaukriEmptyState(
@@ -715,8 +713,12 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
                         onPressed: () async {
                           final txt = chatCtrl.text.trim();
                           if (txt.isEmpty) return;
-                          chatCtrl.clear();
-                          await ref.read(recruiterRepositoryProvider).sendConversationMessage(convId, txt);
+                          try {
+                            await ref.read(recruiterRepositoryProvider).sendConversationMessage(convId, txt);
+                            chatCtrl.clear();
+                          } catch (e) {
+                            showAppSnackBar('Failed to send message: $e', isError: true);
+                          }
                         },
                         icon: const Icon(LucideIcons.send, size: 15),
                         label: const Text('Send'),
@@ -729,7 +731,7 @@ class _RecruiterAtsPageState extends ConsumerState<RecruiterAtsPage> {
           ),
         ),
       );
-      chatCtrl.dispose();
+      disposeAfterDialogTransition([chatCtrl]);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Chat error: $e')));
     }

@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../app/theme/breakpoints.dart';
 import '../../../app/theme/naukri_colors.dart';
 import '../../../core/providers/supabase_providers.dart';
+import '../../../core/ui/app_messenger.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../shared/models/resdex_models.dart';
 import '../../../shared/widgets/naukri_motion.dart';
@@ -271,6 +272,9 @@ class _CandidateInboxTabState extends ConsumerState<_CandidateInboxTab> {
                   child: StreamBuilder<List<ChatMessageItem>>(
                     stream: ref.read(recruiterRepositoryProvider).streamConversationMessages(convId),
                     builder: (_, snap) {
+                      if (snap.hasError) {
+                        return Center(child: Text('Could not load messages: ${snap.error}'));
+                      }
                       final msgs = snap.data ?? const <ChatMessageItem>[];
                       if (msgs.isEmpty) {
                         return const NaukriEmptyState(
@@ -345,9 +349,11 @@ class _CandidateInboxTabState extends ConsumerState<_CandidateInboxTab> {
                                     final body = _msgCtrl.text.trim();
                                     if (body.isEmpty) return;
                                     setState(() => _sending = true);
-                                    _msgCtrl.clear();
                                     try {
                                       await ref.read(recruiterRepositoryProvider).sendConversationMessage(convId, body);
+                                      if (mounted) _msgCtrl.clear();
+                                    } catch (e) {
+                                      showAppSnackBar('Could not send message: $e', isError: true);
                                     } finally {
                                       if (mounted) setState(() => _sending = false);
                                     }
