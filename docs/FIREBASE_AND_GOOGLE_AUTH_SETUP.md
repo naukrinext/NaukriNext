@@ -1,6 +1,10 @@
-# Firebase (FCM) & Google Auth Setup Guide — `com.rct.naukrinext`
+# Firebase (FCM), Google Auth & Security Setup Guide — `com.rct.naukrinext`
 
-All backend schema (`public.user_fcm_tokens`), Android package (`com.rct.naukrinext`), deep-link manifest filters (`com.rct.naukrinext://login-callback`), ProGuard keep rules, `FcmTokenService`, and Google Sign-In button are already wired in this repository.
+Everything in the app codebase is already wired for `com.rct.naukrinext`:
+- `firebase_core` + `firebase_messaging` in `pubspec.yaml`, `FcmTokenService.initialize()`, background/foreground handlers, and automatic token sync on sign-in in [fcm_token_service.dart](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/lib/core/services/fcm_token_service.dart)
+- Conditional `com.google.gms.google-services` Gradle wiring in `android/app/build.gradle.kts` (gracefully skips if `google-services.json` is not present yet)
+- Server-side FCM HTTP v1 Edge Function at [send-fcm-notification/index.ts](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/supabase/functions/send-fcm-notification/index.ts)
+- Google Sign-In OAuth button (`com.rct.naukrinext://login-callback` + `/login-callback` route handler) and deep database security migration at [202612080001_deep_security_lockdown.sql](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/supabase/migrations/202612080001_deep_security_lockdown.sql)
 
 Follow these exact steps to connect your Firebase project, Google Cloud OAuth credentials, and Supabase Dashboard.
 
@@ -58,16 +62,25 @@ storeFile=../upload-keystore.jks
 4. In Firebase Console -> **Project settings -> Your apps -> com.rct.naukrinext**, add **all** SHA-1 and SHA-256 fingerprints (Debug, Upload Keystore, and Play App Signing Certificate).
 5. In Firebase Console -> **Project settings -> Cloud Messaging**:
    - Confirm **Firebase Cloud Messaging API (V1)** is **Enabled**.
-6. Add Flutter Firebase packages & initialize FCM in Dart:
-   ```powershell
-   flutter pub add firebase_core firebase_messaging
-   ```
-   Then wire `Firebase.initializeApp()`, `FirebaseMessaging.instance.requestPermission()`, and `FcmTokenService(client).registerToken(await FirebaseMessaging.instance.getToken())` (the helper class is already created at [fcm_token_service.dart](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/lib/core/services/fcm_token_service.dart), and the Postgres table `public.user_fcm_tokens` with owner-only RLS is already deployed to live Supabase project `vcbytyappxbhekqmramg`).
-7. Create the Android notification channel `naukrinext_alerts` (matching `AndroidManifest.xml`'s `default_notification_channel_id`) when initializing notifications, or let FCM create default fallback on foreground handling.
-8. **Server-Side Push Delivery (Supabase Edge Function):**
+6. **Flutter Firebase SDK is already installed & wired:**
+   - `firebase_core` and `firebase_messaging` are already added to `pubspec.yaml`.
+   - `FcmTokenService.initialize()`, `@pragma('vm:entry-point') firebaseMessagingBackgroundHandler`, foreground `onMessage` listener, `onTokenRefresh`, and `FcmTokenService.syncCurrentUserToken(client)` in `AuthController` are already wired cleanly (they no-op harmlessly before `google-services.json` is added, and activate automatically once `android/app/google-services.json` is placed).
+7. **Server-Side Push Delivery (`send-fcm-notification` Edge Function):**
    - In Firebase Console -> **Project settings -> Service accounts -> Generate new private key**, download the Firebase Admin JSON.
-   - Store its fields as Supabase Edge Function secrets (`FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`) — **never** embed them in Flutter code.
-   - A Supabase Database Webhook or Edge Function can query `public.user_fcm_tokens` (`service_role`) and post to `https://fcm.googleapis.com/v1/projects/<PROJECT_ID>/messages:send` whenever rows are inserted into `public.notifications`.
+   - In Supabase Dashboard -> **Edge Functions -> Secrets** (or via CLI `supabase secrets set`), set:
+     - `FIREBASE_PROJECT_ID` *(from JSON `project_id`)*
+     - `FIREBASE_CLIENT_EMAIL` *(from JSON `client_email`)*
+     - `FIREBASE_PRIVATE_KEY` *(from JSON `private_key` — preserve `\n` newlines)*
+     - `FCM_WEBHOOK_SECRET` *(generate a strong random 32+ char secret)*
+   - Deploy [send-fcm-notification/index.ts](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/supabase/functions/send-fcm-notification/index.ts):
+     ```powershell
+     npx supabase functions deploy send-fcm-notification --project-ref vcbytyappxbhekqmramg
+     ```
+   - In Supabase Dashboard -> **Database -> Webhooks -> Create a new hook**:
+     - **Table:** `public.notifications`
+     - **Events:** `Insert`
+     - **Type:** `Supabase Edge Functions` -> `send-fcm-notification`
+     - **HTTP Headers:** `x-webhook-secret: YOUR_FCM_WEBHOOK_SECRET`
 
 ---
 
@@ -104,12 +117,15 @@ storeFile=../upload-keystore.jks
 
 ---
 
-## Part 4: Verify Google Auth & Account Deletion End-to-End
+## Part 4: Apply Deep Security Migration & Verify End-to-End
 
-1. Build & install on a real Android device or Play-Store-image emulator:
+1. **Apply the Deep Database & Storage Security Migration (`202612080001`):**
+   - Open Supabase Dashboard (`vcbytyappxbhekqmramg`) -> **SQL Editor**, paste and run [202612080001_deep_security_lockdown.sql](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/supabase/migrations/202612080001_deep_security_lockdown.sql) (or run `npx supabase db push` after linking the project).
+   - Also confirm **Prevent use of leaked passwords (HaveIBeenPwned)** is toggled ON in **Authentication -> Security / Email Provider**.
+2. Build & install on a real Android device or Play-Store-image emulator:
    ```powershell
    flutter run --dart-define=SUPABASE_URL=https://vcbytyappxbhekqmramg.supabase.co --dart-define=SUPABASE_ANON_KEY=YOUR_KEY
    ```
-2. Tap **Sign in with Google** on the Auth screen -> browser opens Google account chooser -> returns smoothly via `com.rct.naukrinext://login-callback` -> lands on Seeker Onboarding (new user) or Home (existing user).
-3. Test **Experience Save** on Seeker Profile -> save succeeds cleanly without any red `_dependents.isEmpty` error.
-4. Test **Account Deletion** (`Profile -> Privacy Shield -> Delete Account`) with a disposable test user -> confirms user + profile + storage cleanup via the deployed `delete-my-account` Edge Function.
+3. Tap **Sign in with Google** on the Auth screen -> browser opens Google account chooser -> returns smoothly via `com.rct.naukrinext://login-callback` -> lands on Seeker Onboarding (new user) or Home (existing user), and device token is saved into `public.user_fcm_tokens`.
+4. Test **Experience Save** on Seeker Profile -> save succeeds cleanly without any red `_dependents.isEmpty` error.
+5. Test **Account Deletion** (`Profile -> Privacy Shield -> Delete Account`) with a disposable test user -> confirms user + profile + storage cleanup via the deployed `delete-my-account` Edge Function.

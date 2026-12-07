@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../app/theme/naukri_colors.dart';
+import '../ui/app_messenger.dart';
 
 enum UploadKind {
   image,
@@ -122,14 +122,11 @@ class SecurityValidators {
   static Future<bool> launchSafeUrl(BuildContext context, String? raw) async {
     final uri = parseSafeExternalUri(raw);
     if (uri == null) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Blocked unsafe or invalid external URL (only verified HTTP/HTTPS links are allowed).'),
-            backgroundColor: NaukriColors.rose,
-          ),
-        );
-      }
+      showAppSnackBar(
+        'Blocked unsafe or invalid external URL (only verified HTTP/HTTPS links are allowed).',
+        isError: true,
+        fallbackContext: context,
+      );
       return false;
     }
     return launchUrl(uri, mode: LaunchMode.externalApplication);

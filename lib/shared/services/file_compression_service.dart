@@ -116,8 +116,13 @@ class FileCompressionService {
     required int targetBytes,
     required bool isKycScan,
   }) {
-    final decoded = img.decodeImage(rawBytes);
-    if (decoded == null) {
+    img.Image? decoded;
+    try {
+      decoded = img.decodeImage(rawBytes);
+    } catch (_) {
+      decoded = null;
+    }
+    if (decoded == null || decoded.width <= 0 || decoded.height <= 0 || decoded.width * decoded.height > 25000000) {
       return CompressedUploadResult(
         bytes: rawBytes,
         fileName: fileName,
@@ -271,8 +276,13 @@ class FileCompressionService {
 
       var data = f.content;
       if (!stripAllMedia && lower.startsWith('word/media/') && (lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.png') || lower.endsWith('.webp'))) {
-        final decoded = img.decodeImage(data);
-        if (decoded != null) {
+        img.Image? decoded;
+        try {
+          decoded = img.decodeImage(data);
+        } catch (_) {
+          decoded = null;
+        }
+        if (decoded != null && decoded.width > 0 && decoded.height > 0 && decoded.width * decoded.height <= 25000000) {
           final small = _resizeMaxEdge(_flattenOntoWhite(decoded), 280);
           final jpg = Uint8List.fromList(img.encodeJpg(small, quality: 45));
           if (jpg.length < data.length) {

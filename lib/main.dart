@@ -6,6 +6,7 @@ import 'app/router.dart';
 import 'app/theme/naukri_theme.dart';
 import 'core/cache/local_cache.dart';
 import 'core/config/supabase_config.dart';
+import 'core/services/fcm_token_service.dart';
 import 'core/ui/app_messenger.dart';
 import 'core/utils/web_platform.dart';
 
@@ -20,6 +21,7 @@ Future<void> main() async {
       publishableKey: SupabaseConfig.publishableKey,
     ),
     LocalAppCache.init(),
+    FcmTokenService.initialize(),
   ]);
 
   runApp(const ProviderScope(child: NaukriNextApp()));

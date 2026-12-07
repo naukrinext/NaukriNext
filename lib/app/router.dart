@@ -39,7 +39,7 @@ String? resolvePortalRedirect({
   }
 
   if (!auth.isSignedIn) {
-    if (loc == '/') return '/seeker';
+    if (loc == '/' || loc == '/login-callback') return '/seeker';
     if (loc.startsWith('/recruiter') ||
         loc.startsWith('/admin') ||
         loc.startsWith('/auth/seeker-onboarding') ||
@@ -78,7 +78,7 @@ String? resolvePortalRedirect({
   }
 
   // Seeker / User role
-  if (loc == '/' || loc == '/auth') {
+  if (loc == '/' || loc == '/auth' || loc == '/login-callback') {
     return '/seeker';
   }
   if (loc.startsWith('/recruiter') || loc.startsWith('/admin') || loc == '/auth/recruiter-onboarding') {
@@ -114,6 +114,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/',
         builder: (context, state) => const _SessionBootScreen(),
+      ),
+      GoRoute(
+        path: '/login-callback',
+        redirect: (context, state) => '/',
       ),
       GoRoute(
         path: '/auth',

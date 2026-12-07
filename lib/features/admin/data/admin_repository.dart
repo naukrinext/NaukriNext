@@ -211,7 +211,19 @@ class AdminRepository {
     });
   }
 
+  static const Set<String> _allowedTaxonomyTables = {
+    'skills_master',
+    'locations_master',
+    'industries_master',
+    'departments_master',
+    'roles_master',
+    'institutes_master',
+  };
+
   Future<void> toggleTaxonomyActive(String tableName, int id, bool isActive) async {
+    if (!_allowedTaxonomyTables.contains(tableName)) {
+      throw ArgumentError.value(tableName, 'tableName', 'Unsupported taxonomy table');
+    }
     await _client.from(tableName).update({'is_active': isActive}).eq('id', id);
   }
 
@@ -275,6 +287,9 @@ class AdminRepository {
   }
 
   Future<void> updatePlanPrice(int planId, num priceInr, bool isActive) async {
+    if (priceInr < 0) {
+      throw ArgumentError.value(priceInr, 'priceInr', 'Plan price cannot be negative');
+    }
     await _client.from('subscription_plans').update({'price_inr': priceInr, 'is_active': isActive}).eq('id', planId);
   }
 
@@ -310,6 +325,12 @@ class AdminRepository {
     required String audience,
     required int maxUses,
   }) async {
+    if (discountPct <= 0 || discountPct > 100) {
+      throw ArgumentError.value(discountPct, 'discountPct', 'Discount percentage must be between 1 and 100');
+    }
+    if (maxUses < 1) {
+      throw ArgumentError.value(maxUses, 'maxUses', 'Max uses must be positive');
+    }
     await _client.from('promo_codes').insert({
       'code': code.trim().toUpperCase(),
       'discount_pct': discountPct,

@@ -158,6 +158,7 @@ class AuthController extends Notifier<AuthSessionState> {
 
       LocalAppCache.saveBootMap(user.id, boot);
       state = _parseBootstrapState(user, boot);
+      unawaited(FcmTokenService.syncCurrentUserToken(client));
     } catch (_) {
       if (user != null && state.profile == null) {
         final intent = (user.userMetadata?['requested_role'] ?? user.userMetadata?['role_intent'])?.toString();

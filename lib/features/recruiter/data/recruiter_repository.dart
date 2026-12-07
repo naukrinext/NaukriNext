@@ -53,8 +53,14 @@ class RecruiterRepository {
     return (res as num).toInt();
   }
 
+  static const Set<String> _allowedJobStatuses = {'active', 'paused', 'closed', 'draft'};
+
   Future<void> updateJobStatus(int jobId, String status) async {
-    await _client.from('jobs').update({'status': status}).eq('id', jobId);
+    final clean = status.trim().toLowerCase();
+    if (!_allowedJobStatuses.contains(clean)) {
+      throw ArgumentError.value(status, 'status', 'Unsupported job status');
+    }
+    await _client.from('jobs').update({'status': clean}).eq('id', jobId);
   }
 
   Future<void> refreshJobFreshness(int jobId) async {
