@@ -1,10 +1,10 @@
 # Firebase (FCM), Google Auth & Security Setup Guide — `com.rct.naukrinext`
 
 Everything in the app codebase is already wired for `com.rct.naukrinext`:
-- `firebase_core` + `firebase_messaging` in `pubspec.yaml`, `FcmTokenService.initialize()`, background/foreground handlers, and automatic token sync on sign-in in [fcm_token_service.dart](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/lib/core/services/fcm_token_service.dart)
+- `firebase_core` + `firebase_messaging` in `pubspec.yaml`, `FcmTokenService.initialize()`, background/foreground handlers, and automatic token sync on sign-in in [fcm_token_service.dart](file:///C:/SIVA%20FILES/NaukriNext/lib/core/services/fcm_token_service.dart)
 - Conditional `com.google.gms.google-services` Gradle wiring in `android/app/build.gradle.kts` (gracefully skips if `google-services.json` is not present yet)
-- Server-side FCM HTTP v1 Edge Function at [send-fcm-notification/index.ts](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/supabase/functions/send-fcm-notification/index.ts)
-- Google Sign-In OAuth button (`com.rct.naukrinext://login-callback` + `/login-callback` route handler) and deep database security migration at [202612080001_deep_security_lockdown.sql](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/supabase/migrations/202612080001_deep_security_lockdown.sql)
+- Server-side FCM HTTP v1 Edge Function at [send-fcm-notification/index.ts](file:///C:/SIVA%20FILES/NaukriNext/supabase/functions/send-fcm-notification/index.ts)
+- Google Sign-In OAuth button (`com.rct.naukrinext://login-callback` + `/login-callback` route handler) and deep database security migration at [202612080001_deep_security_lockdown.sql](file:///C:/SIVA%20FILES/NaukriNext/supabase/migrations/202612080001_deep_security_lockdown.sql)
 
 Follow these exact steps to connect your Firebase project, Google Cloud OAuth credentials, and Supabase Dashboard.
 
@@ -72,7 +72,7 @@ storeFile=../upload-keystore.jks
      - `FIREBASE_CLIENT_EMAIL` *(from JSON `client_email`)*
      - `FIREBASE_PRIVATE_KEY` *(from JSON `private_key` — preserve `\n` newlines)*
      - `FCM_WEBHOOK_SECRET` *(generate a strong random 32+ char secret)*
-   - Deploy [send-fcm-notification/index.ts](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/supabase/functions/send-fcm-notification/index.ts):
+   - Deploy [send-fcm-notification/index.ts](file:///C:/SIVA%20FILES/NaukriNext/supabase/functions/send-fcm-notification/index.ts):
      ```powershell
      npx supabase functions deploy send-fcm-notification --project-ref vcbytyappxbhekqmramg
      ```
@@ -122,7 +122,7 @@ storeFile=../upload-keystore.jks
 ## Part 4: Apply Deep Security Migration & Verify End-to-End
 
 1. **Apply the Deep Database & Storage Security Migration (`202612080001`):**
-   - Open Supabase Dashboard (`vcbytyappxbhekqmramg`) -> **SQL Editor**, paste and run [202612080001_deep_security_lockdown.sql](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/supabase/migrations/202612080001_deep_security_lockdown.sql) (or run `npx supabase db push` after linking the project).
+   - Open Supabase Dashboard (`vcbytyappxbhekqmramg`) -> **SQL Editor**, paste and run [202612080001_deep_security_lockdown.sql](file:///C:/SIVA%20FILES/NaukriNext/supabase/migrations/202612080001_deep_security_lockdown.sql) (or run `npx supabase db push` after linking the project).
    - Also confirm **Prevent use of leaked passwords (HaveIBeenPwned)** is toggled ON in **Authentication -> Security / Email Provider**.
 2. Build & install on a real Android device or Play-Store-image emulator:
    ```powershell

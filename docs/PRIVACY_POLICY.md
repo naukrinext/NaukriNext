@@ -7,7 +7,7 @@
 - **Official Support Phone:** `+91 94413 08275`
 - **Effective Date / Last Updated:** December 8, 2026
 
-> Host [privacy-policy.html](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/docs/privacy-policy.html) and [delete-account.html](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/docs/delete-account.html) over **HTTPS** on your website/GitHub Pages/Cloudflare Pages before entering those URLs in Google Play Console.
+> Host [privacy-policy.html](file:///C:/SIVA%20FILES/NaukriNext/docs/privacy-policy.html) and [delete-account.html](file:///C:/SIVA%20FILES/NaukriNext/docs/delete-account.html) over **HTTPS** on your website/GitHub Pages/Cloudflare Pages before entering those URLs in Google Play Console.
 
 ## 1. Eligibility (18+)
 NaukriNext is an employment and recruitment platform designed exclusively for adults aged **18 years and older**. We do not knowingly collect data from children under 13.

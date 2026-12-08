@@ -7,7 +7,7 @@ Use this file as a **field-by-field answer sheet** when creating and submitting 
 ## 0. Before You Open Play Console
 
 1. **Host Privacy & Account Deletion Pages on HTTPS**
-   - [privacy-policy.html](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/docs/privacy-policy.html), [PRIVACY_POLICY.md](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/docs/PRIVACY_POLICY.md), and [delete-account.html](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/docs/delete-account.html) are already updated with your official contact details:
+   - [privacy-policy.html](file:///C:/SIVA%20FILES/NaukriNext/docs/privacy-policy.html), [PRIVACY_POLICY.md](file:///C:/SIVA%20FILES/NaukriNext/docs/PRIVACY_POLICY.md), and [delete-account.html](file:///C:/SIVA%20FILES/NaukriNext/docs/delete-account.html) are already updated with your official contact details:
      - **Support & Grievance Email:** `ramchait2technologies@gmail.com`
      - **Official Phone:** `+91 94413 08275`
      - **Developer / Entity:** `RCT`
@@ -22,7 +22,7 @@ Use this file as a **field-by-field answer sheet** when creating and submitting 
    ```
    Copy `android/key.properties.example` to `android/key.properties` and enter your real passwords (`android/key.properties` and `*.jks` are ignored by `.gitignore` — **never commit them** and back up `upload-keystore.jks` + passwords safely).
 
-3. **Add Firebase & Google Auth Config (See [FIREBASE_AND_GOOGLE_AUTH_SETUP.md](file:///c:/Users/ASUS/OneDrive/Desktop/SIVA%20FILES/NaukriNext/docs/FIREBASE_AND_GOOGLE_AUTH_SETUP.md))**
+3. **Add Firebase & Google Auth Config (See [FIREBASE_AND_GOOGLE_AUTH_SETUP.md](file:///C:/SIVA%20FILES/NaukriNext/docs/FIREBASE_AND_GOOGLE_AUTH_SETUP.md))**
    - Place `google-services.json` into `android/app/google-services.json` (Android build applies the plugin automatically when the file exists).
    - Enable **Leaked Password Protection (HaveIBeenPwned)** in Supabase Dashboard -> Authentication -> Providers / Security.
 

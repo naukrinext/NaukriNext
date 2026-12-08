@@ -515,15 +515,30 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
               SizedBox(
                 width: double.infinity,
                 height: 46,
-                child: OutlinedButton.icon(
+                child: OutlinedButton(
                   onPressed: _loading ? null : _signInWithGoogle,
-                  icon: const Icon(LucideIcons.globe, size: 18),
-                  label: Text(
-                    _isRegister
-                        ? (_roleIntent == 'recruiter'
-                            ? 'Company Email Required for Employers'
-                            : 'Continue with Google (Job Seeker)')
-                        : 'Sign in with Google',
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: NaukriColors.navyInk,
+                    side: const BorderSide(color: NaukriColors.hairline),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const _GoogleLogoIcon(size: 18),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text(
+                          _isRegister
+                              ? (_roleIntent == 'recruiter'
+                                  ? 'Company Email Required for Employers'
+                                  : 'Continue with Google (Job Seeker)')
+                              : 'Sign in with Google',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -670,4 +685,61 @@ class _NaukriValuePanel extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Crisp vector-rendered 4-color Google "G" mark (offline-safe & resolution-independent).
+class _GoogleLogoIcon extends StatelessWidget {
+  const _GoogleLogoIcon({this.size = 18});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _GoogleLogoPainter()),
+    );
+  }
+}
+
+class _GoogleLogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 24.0;
+    final center = Offset(12 * s, 12 * s);
+    final arcRect = Rect.fromCircle(center: center, radius: 9.0 * s);
+    final strokeW = 4.0 * s;
+
+    Paint arcPaint(Color c) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeW
+      ..strokeCap = StrokeCap.butt;
+
+    canvas.save();
+    canvas.clipPath(
+      Path()..addOval(Rect.fromCircle(center: center, radius: 11.0 * s)),
+    );
+
+    // Top Red arc
+    canvas.drawArc(arcRect, -2.42, 1.77, false, arcPaint(const Color(0xFFEA4335)));
+    // Left Yellow arc
+    canvas.drawArc(arcRect, 2.45, 1.45, false, arcPaint(const Color(0xFFFBBC05)));
+    // Bottom Green arc
+    canvas.drawArc(arcRect, 0.55, 1.94, false, arcPaint(const Color(0xFF34A853)));
+    // Right Blue arc + horizontal crossbar of the "G"
+    canvas.drawArc(arcRect, -0.22, 0.81, false, arcPaint(const Color(0xFF4285F4)));
+    canvas.drawRect(
+      Rect.fromLTRB(12.0 * s, 10.0 * s, 23.5 * s, 14.0 * s),
+      Paint()
+        ..color = const Color(0xFF4285F4)
+        ..style = PaintingStyle.fill,
+    );
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
