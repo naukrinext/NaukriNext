@@ -1,0 +1,9 @@
+{
+  "outputDirectory": "build/web",
+  "rewrites": [
+    { "source": "/web/privacy-policy.html", "destination": "/privacy-policy.html" },
+    { "source": "/web/terms-of-service.html", "destination": "/terms-of-service.html" },
+    { "source": "/web/delete-account.html", "destination": "/delete-account.html" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://naukrinext.vercel.app/sitemap.xml

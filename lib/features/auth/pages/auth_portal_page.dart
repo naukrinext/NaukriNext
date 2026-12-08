@@ -600,8 +600,9 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       child: Text(
                         'or',
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: NaukriColors.slateText),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: NaukriColors.slateText,
+                        ),
                       ),
                     ),
                     const Expanded(child: Divider()),
@@ -641,8 +642,10 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
                 const SizedBox(height: 14),
                 Text(
                   'Support & Privacy (${AppContactConfig.developerName}): ${AppContactConfig.supportEmail} · ${AppContactConfig.supportPhone}',
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: NaukriColors.mutedText, fontSize: 11.5),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: NaukriColors.mutedText,
+                    fontSize: 11.5,
+                  ),
                 ),
                 Wrap(
                   alignment: WrapAlignment.center,

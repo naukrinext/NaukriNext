@@ -129,12 +129,29 @@ Test the two platforms separately, with an account that is not in the Cloud orga
 
 Google may reject an OAuth app when its console brand and public website disagree. Complete these items in Google Auth Platform after updating the repository site:
 
+### Domain ownership limitation for `*.vercel.app`
+
+The shared `naukrinext.vercel.app` hostname is assigned by Vercel. It may remain unverifiable in Google Search Console for app-brand/domain ownership because you do not own the `vercel.app` root domain. This is an external ownership limitation, not an application-route bug. The website itself can be public and fully sufficient, but Google cannot accept it as proof that RCT owns a Vercel-hosted subdomain in every branding workflow.
+
+For the shortest reliable solution:
+
+1. Purchase or use a domain you control, such as `naukrinext.com` or a similarly accurate domain.
+2. Add it to Vercel and attach it to the `naukrinext` project.
+3. Verify the custom domain in Google Search Console using DNS TXT or the recommended HTTPS verification method.
+4. In Google Auth Platform, set the homepage to `https://YOUR-DOMAIN/`, privacy to `https://YOUR-DOMAIN/privacy-policy.html`, and terms to `https://YOUR-DOMAIN/terms-of-service.html`.
+5. Wait for Search Console ownership and Google branding-status propagation, at least 24 hours if Google asks, then retry from **I have fixed the issues**.
+
+If you intentionally continue with `naukrinext.vercel.app`, remove `/seeker` from the homepage field and use `https://naukrinext.vercel.app/`, but be prepared for Google to continue reporting that the shared hostname is not registered to you. Code cannot prove domain ownership, change Google Search Console ownership, or satisfy Google's custom-domain requirement.
+
+
 1. Set the OAuth app name exactly to **NaukriNext**. The previous name **NAUKRINEXTA** must be replaced; do not add a suffix unless the public page also shows the exact same name as the brand.
-2. Set the **Authorized domains** and **app home page** to a public origin you control. For a `vercel.app` hostname, add a custom domain that you can verify in Google Search Console before requesting domain-sensitive branding verification. Do not use `https://naukrinext.vercel.app/seeker` as the public home page when verifying a custom domain: use the production root such as `https://naukrinext.vercel.app/` or `https://your-verified-domain.example/`.
+2. Set the **Authorized domains** and **app home page** to a public origin you control. For a `vercel.app` hostname, add a custom domain that you can verify in Google Search Console before requesting domain-sensitive branding verification. Use `https://naukrinext.vercel.app/` as the immediate public production root, or use a verified custom domain such as `https://your-verified-domain.example/`.
 3. The public home page must not require an account before showing the app's purpose. The deployed root and `/seeker` route now provide public app description and direct links to sign-in, privacy, terms, deletion, and support.
 4. Set support/developer email fields to `ramchait2technologies@gmail.com` and include the live public links:
+   - Application home page: `https://naukrinext.vercel.app/`
    - Privacy Policy: `https://naukrinext.vercel.app/privacy-policy.html`
    - Terms of Service: `https://naukrinext.vercel.app/terms-of-service.html`
+   - Do not use `https://naukrinext.vercel.app/web/privacy-policy.html`, `https://naukrinext.vercel.app/web/terms-of-service.html`, or `https://naukrinext.vercel.app/seeker` in these Google branding fields.
    - Account and Data Deletion: `https://naukrinext.vercel.app/delete-account.html`
 5. Publish or continue testing as appropriate. If Google shows that the app is unverified, finish required scope/brand/domain verification and wait for Google to update the status. Retrying immediately can be ineffective after domain changes.
 
