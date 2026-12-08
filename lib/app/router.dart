@@ -60,7 +60,8 @@ String? resolvePortalRedirect({
   }
 
   final isAdmin = prof.isAdmin || prof.activeRole == 'admin';
-  final isRecruiter = !isAdmin && (prof.activeRole == 'recruiter' || prof.isRecruiter);
+  final isRecruiter =
+      !isAdmin && (prof.activeRole == 'recruiter' || prof.isRecruiter);
 
   // Strictly separate Admin, Recruiter, and Seeker workspaces
   if (isAdmin) {
@@ -70,7 +71,9 @@ String? resolvePortalRedirect({
 
   if (isRecruiter) {
     if (auth.activeOrg == null) {
-      if (loc != '/auth/recruiter-onboarding') return '/auth/recruiter-onboarding';
+      if (loc != '/auth/recruiter-onboarding') {
+        return '/auth/recruiter-onboarding';
+      }
       return null;
     }
     if (!loc.startsWith('/recruiter')) return '/recruiter';
@@ -81,7 +84,9 @@ String? resolvePortalRedirect({
   if (loc == '/' || loc == '/auth' || loc == '/login-callback') {
     return '/seeker';
   }
-  if (loc.startsWith('/recruiter') || loc.startsWith('/admin') || loc == '/auth/recruiter-onboarding') {
+  if (loc.startsWith('/recruiter') ||
+      loc.startsWith('/admin') ||
+      loc == '/auth/recruiter-onboarding') {
     return '/seeker';
   }
 
@@ -91,12 +96,14 @@ String? resolvePortalRedirect({
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = _RouterRefreshNotifier();
   ref.listen<AuthSessionState>(authControllerProvider, (prev, next) {
-    final changed = prev == null ||
+    final changed =
+        prev == null ||
         prev.isLoading != next.isLoading ||
         prev.profile?.id != next.profile?.id ||
         prev.profile?.activeRole != next.profile?.activeRole ||
         prev.activeOrg?.id != next.activeOrg?.id ||
-        (prev.profile?.roles.join(',') ?? '') != (next.profile?.roles.join(',') ?? '');
+        (prev.profile?.roles.join(',') ?? '') !=
+            (next.profile?.roles.join(',') ?? '');
     if (changed) {
       refreshNotifier.trigger();
     }
@@ -115,14 +122,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/',
         builder: (context, state) => const _SessionBootScreen(),
       ),
-      GoRoute(
-        path: '/login-callback',
-        redirect: (context, state) => '/',
-      ),
+      GoRoute(path: '/login-callback', redirect: (context, state) => '/'),
       GoRoute(
         path: '/auth',
         builder: (context, state) {
-          final mode = state.uri.queryParameters['mode'] == 'register' ? 'register' : 'login';
+          final mode = state.uri.queryParameters['mode'] == 'register'
+              ? 'register'
+              : 'login';
           return AuthPortalPage(
             initialMode: mode,
             blockedNotice: state.uri.queryParameters['blocked'],
@@ -141,7 +147,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/seeker/jobs/:id',
         builder: (context, state) {
           final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
-          final initialJob = state.extra is JobPosting ? state.extra as JobPosting : null;
+          final initialJob = state.extra is JobPosting
+              ? state.extra as JobPosting
+              : null;
           return AdaptivePortalShell(
             portalName: 'JOB SEEKER & CAMPUS',
             currentRoute: state.uri.toString(),
@@ -164,59 +172,99 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           );
         },
         branches: [
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/seeker', builder: (_, _) => const SeekerHomePage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/seeker/search',
-              builder: (_, state) {
-                final q = state.uri.queryParameters;
-                return JobSearchPage(
-                  initialQuery: q['q'] ?? '',
-                  initialCity: q['city'] ?? '',
-                  initialExpYears: int.tryParse(q['exp'] ?? ''),
-                  initialMode: q['mode'],
-                  initialJobType: q['type'],
-                );
-              },
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/seeker/applications',
-              builder: (_, state) => SeekerApplicationsPage(
-                initialTabIndex: int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0,
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/seeker',
+                builder: (_, _) => const SeekerHomePage(),
               ),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/seeker/inbox', builder: (_, _) => const SeekerInboxPage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/seeker/profile', builder: (_, _) => const SeekerProfilePage()),
-            GoRoute(
-              path: '/seeker/privacy',
-              builder: (_, _) => const SeekerProfilePage(initialFocusSection: 'privacy'),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/seeker/companies',
-              builder: (_, state) => CompaniesDirectoryPage(
-                initialOrgId: int.tryParse(state.uri.queryParameters['orgId'] ?? ''),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/seeker/search',
+                builder: (_, state) {
+                  final q = state.uri.queryParameters;
+                  return JobSearchPage(
+                    initialQuery: q['q'] ?? '',
+                    initialCity: q['city'] ?? '',
+                    initialExpYears: int.tryParse(q['exp'] ?? ''),
+                    initialMode: q['mode'],
+                    initialJobType: q['type'],
+                  );
+                },
               ),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/seeker/assessments', builder: (_, _) => const SkillAssessmentsPage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/seeker/campus', builder: (_, _) => const CampusPathfinderPage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/seeker/offer-vault', builder: (_, _) => const OfferVaultPage()),
-          ]),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/seeker/applications',
+                builder: (_, state) => SeekerApplicationsPage(
+                  initialTabIndex:
+                      int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/seeker/inbox',
+                builder: (_, _) => const SeekerInboxPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/seeker/profile',
+                builder: (_, _) => const SeekerProfilePage(),
+              ),
+              GoRoute(
+                path: '/seeker/privacy',
+                builder: (_, _) =>
+                    const SeekerProfilePage(initialFocusSection: 'privacy'),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/seeker/companies',
+                builder: (_, state) => CompaniesDirectoryPage(
+                  initialOrgId: int.tryParse(
+                    state.uri.queryParameters['orgId'] ?? '',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/seeker/assessments',
+                builder: (_, _) => const SkillAssessmentsPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/seeker/campus',
+                builder: (_, _) => const CampusPathfinderPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/seeker/offer-vault',
+                builder: (_, _) => const OfferVaultPage(),
+              ),
+            ],
+          ),
         ],
       ),
 
@@ -229,51 +277,97 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           );
         },
         branches: [
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/recruiter', builder: (_, _) => const RecruiterDashboardPage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/recruiter/post-job',
-              builder: (_, state) => PostJobPage(
-                editJobId: int.tryParse(state.uri.queryParameters['jobId'] ?? ''),
-                cloneJobId: int.tryParse(state.uri.queryParameters['cloneId'] ?? ''),
-                initialJob: state.extra is JobPosting ? state.extra as JobPosting : null,
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/recruiter',
+                builder: (_, _) => const RecruiterDashboardPage(),
               ),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/recruiter/resdex', builder: (_, _) => const ResdexSearchPage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/recruiter/ats',
-              builder: (_, state) => RecruiterAtsPage(
-                initialJobId: int.tryParse(state.uri.queryParameters['jobId'] ?? ''),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/recruiter/post-job',
+                builder: (_, state) => PostJobPage(
+                  editJobId: int.tryParse(
+                    state.uri.queryParameters['jobId'] ?? '',
+                  ),
+                  cloneJobId: int.tryParse(
+                    state.uri.queryParameters['cloneId'] ?? '',
+                  ),
+                  initialJob: state.extra is JobPosting
+                      ? state.extra as JobPosting
+                      : null,
+                ),
               ),
-            ),
-            GoRoute(path: '/recruiter/interviews', redirect: (_, _) => '/recruiter/ats'),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/recruiter/inbox',
-              builder: (_, state) => RecruiterInboxOffersPage(
-                initialTabIndex: int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0,
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/recruiter/resdex',
+                builder: (_, _) => const ResdexSearchPage(),
               ),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/recruiter/pools', builder: (_, _) => const TalentPoolsVendorsQrPage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/recruiter/billing', builder: (_, _) => const RecruiterBillingAnalyticsPage()),
-          ]),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/recruiter/ats',
+                builder: (_, state) => RecruiterAtsPage(
+                  initialJobId: int.tryParse(
+                    state.uri.queryParameters['jobId'] ?? '',
+                  ),
+                ),
+              ),
+              GoRoute(
+                path: '/recruiter/ats/:jobId',
+                redirect: (_, state) =>
+                    '/recruiter/ats?jobId=${state.pathParameters['jobId']}',
+              ),
+              GoRoute(
+                path: '/recruiter/interviews',
+                redirect: (_, _) => '/recruiter/ats',
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/recruiter/inbox',
+                builder: (_, state) => RecruiterInboxOffersPage(
+                  initialTabIndex:
+                      int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/recruiter/pools',
+                builder: (_, _) => const TalentPoolsVendorsQrPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/recruiter/billing',
+                builder: (_, _) => const RecruiterBillingAnalyticsPage(),
+              ),
+            ],
+          ),
         ],
       ),
 
       // 3. DEDICATED PRIVATE ADMIN SIDE-NAV DASHBOARD SHELL (Allocated Admin Login Only)
       GoRoute(path: '/admin/kyc-jobs', redirect: (_, _) => '/admin/orgs'),
-      GoRoute(path: '/admin/fraud-audit', redirect: (_, _) => '/admin/moderation'),
+      GoRoute(
+        path: '/admin/fraud-audit',
+        redirect: (_, _) => '/admin/moderation',
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return AdminDashboardShell(
@@ -282,39 +376,94 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           );
         },
         branches: [
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/admin', builder: (_, _) => const AdminCommandCenterPage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/orgs', builder: (_, _) => const AdminOrgsKycPage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/jobs', builder: (_, _) => const AdminJobsModerationPage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/users', builder: (_, _) => const AdminUsersGovernancePage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/taxonomy', builder: (_, _) => const AdminTaxonomyCmsPage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/billing', builder: (_, _) => const AdminBillingLedgerPage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/moderation', builder: (_, _) => const AdminModerationInboxPage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/comms', builder: (_, _) => const AdminCommsEnginePage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/cms', builder: (_, _) => const AdminAssessmentsCmsPage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/rbac', builder: (_, _) => const AdminRbacSecurityPage()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/settings', builder: (_, _) => const AdminSettingsAuditPage()),
-          ]),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin',
+                builder: (_, _) => const AdminCommandCenterPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/orgs',
+                builder: (_, _) => const AdminOrgsKycPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/jobs',
+                builder: (_, _) => const AdminJobsModerationPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/users',
+                builder: (_, _) => const AdminUsersGovernancePage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/taxonomy',
+                builder: (_, _) => const AdminTaxonomyCmsPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/billing',
+                builder: (_, _) => const AdminBillingLedgerPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/moderation',
+                builder: (_, _) => const AdminModerationInboxPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/comms',
+                builder: (_, _) => const AdminCommsEnginePage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/cms',
+                builder: (_, _) => const AdminAssessmentsCmsPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/rbac',
+                builder: (_, _) => const AdminRbacSecurityPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/settings',
+                builder: (_, _) => const AdminSettingsAuditPage(),
+              ),
+            ],
+          ),
         ],
       ),
     ],
@@ -338,16 +487,56 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 });
 
 const _seekerDestinations = [
-  AdaptiveNavDestination(label: 'Home', icon: LucideIcons.briefcase, route: '/seeker'),
-  AdaptiveNavDestination(label: 'Jobs', icon: LucideIcons.search, route: '/seeker/search'),
-  AdaptiveNavDestination(label: 'Applies', icon: LucideIcons.fileText, route: '/seeker/applications'),
-  AdaptiveNavDestination(label: 'Inbox', icon: LucideIcons.mailCheck, route: '/seeker/inbox'),
-  AdaptiveNavDestination(label: 'Profile', icon: LucideIcons.user, route: '/seeker/profile'),
-  AdaptiveNavDestination(label: 'Saved', icon: LucideIcons.bookmark, route: '/seeker/applications?tab=1'),
-  AdaptiveNavDestination(label: 'Companies', icon: LucideIcons.building2, route: '/seeker/companies'),
-  AdaptiveNavDestination(label: 'Badges', icon: LucideIcons.sparkles, route: '/seeker/assessments'),
-  AdaptiveNavDestination(label: 'Campus', icon: LucideIcons.graduationCap, route: '/seeker/campus'),
-  AdaptiveNavDestination(label: 'Offers', icon: LucideIcons.calculator, route: '/seeker/offer-vault'),
+  AdaptiveNavDestination(
+    label: 'Home',
+    icon: LucideIcons.briefcase,
+    route: '/seeker',
+  ),
+  AdaptiveNavDestination(
+    label: 'Jobs',
+    icon: LucideIcons.search,
+    route: '/seeker/search',
+  ),
+  AdaptiveNavDestination(
+    label: 'Applies',
+    icon: LucideIcons.fileText,
+    route: '/seeker/applications',
+  ),
+  AdaptiveNavDestination(
+    label: 'Inbox',
+    icon: LucideIcons.mailCheck,
+    route: '/seeker/inbox',
+  ),
+  AdaptiveNavDestination(
+    label: 'Profile',
+    icon: LucideIcons.user,
+    route: '/seeker/profile',
+  ),
+  AdaptiveNavDestination(
+    label: 'Saved',
+    icon: LucideIcons.bookmark,
+    route: '/seeker/applications?tab=1',
+  ),
+  AdaptiveNavDestination(
+    label: 'Companies',
+    icon: LucideIcons.building2,
+    route: '/seeker/companies',
+  ),
+  AdaptiveNavDestination(
+    label: 'Badges',
+    icon: LucideIcons.sparkles,
+    route: '/seeker/assessments',
+  ),
+  AdaptiveNavDestination(
+    label: 'Campus',
+    icon: LucideIcons.graduationCap,
+    route: '/seeker/campus',
+  ),
+  AdaptiveNavDestination(
+    label: 'Offers',
+    icon: LucideIcons.calculator,
+    route: '/seeker/offer-vault',
+  ),
 ];
 
 class _SessionBootScreen extends StatelessWidget {
@@ -362,9 +551,16 @@ class _SessionBootScreen extends StatelessWidget {
           children: [
             NaukriBrandLogo(),
             SizedBox(height: 18),
-            SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.5)),
+            SizedBox(
+              width: 26,
+              height: 26,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
             SizedBox(height: 12),
-            Text('Detecting your account & workspace...', style: TextStyle(fontSize: 13)),
+            Text(
+              'Detecting your account & workspace...',
+              style: TextStyle(fontSize: 13),
+            ),
           ],
         ),
       ),

@@ -62,7 +62,8 @@ class AuthController extends Notifier<AuthSessionState> {
         return;
       }
       reloadSession(
-        force: ev == AuthChangeEvent.signedIn ||
+        force:
+            ev == AuthChangeEvent.signedIn ||
             ev == AuthChangeEvent.signedOut ||
             ev == AuthChangeEvent.userUpdated,
       );
@@ -90,13 +91,24 @@ class AuthController extends Notifier<AuthSessionState> {
   }
 
   AuthSessionState _parseBootstrapState(User user, Map<String, dynamic> boot) {
-    final flags = Map<String, dynamic>.from(boot['feature_flags'] as Map? ?? const {});
-    final profMap = boot['profile'] is Map ? Map<String, dynamic>.from(boot['profile'] as Map) : null;
-    final roles = List<String>.from((boot['roles'] as List? ?? const []).map((e) => e.toString()));
+    final flags = Map<String, dynamic>.from(
+      boot['feature_flags'] as Map? ?? const {},
+    );
+    final profMap = boot['profile'] is Map
+        ? Map<String, dynamic>.from(boot['profile'] as Map)
+        : null;
+    final roles = List<String>.from(
+      (boot['roles'] as List? ?? const []).map((e) => e.toString()),
+    );
     if (roles.isEmpty) roles.add('seeker');
 
-    final fallbackIntent = (user.userMetadata?['requested_role'] ?? user.userMetadata?['role_intent'])?.toString();
-    final safeFallbackRole = fallbackIntent == 'recruiter' ? 'recruiter' : 'seeker';
+    final fallbackIntent =
+        (user.userMetadata?['requested_role'] ??
+                user.userMetadata?['role_intent'])
+            ?.toString();
+    final safeFallbackRole = fallbackIntent == 'recruiter'
+        ? 'recruiter'
+        : 'seeker';
 
     final profile = profMap != null
         ? AppProfile.fromMap(profMap, roles: roles)
@@ -108,7 +120,9 @@ class AuthController extends Notifier<AuthSessionState> {
             roles: roles,
           );
 
-    final orgMap = boot['active_org'] is Map ? Map<String, dynamic>.from(boot['active_org'] as Map) : null;
+    final orgMap = boot['active_org'] is Map
+        ? Map<String, dynamic>.from(boot['active_org'] as Map)
+        : null;
     final org = orgMap != null ? OrganizationSummary.fromMap(orgMap) : null;
     final orgRole = boot['org_role']?.toString();
 
@@ -138,18 +152,40 @@ class AuthController extends Notifier<AuthSessionState> {
   Future<void> _performReloadSession() async {
     final client = ref.read(supabaseClientProvider);
     final user = client.auth.currentUser;
+    if (user == null) {
+      state = const AuthSessionState(isLoading: false);
+      return;
+    }
+
+    if (state.profile == null && LocalAppCache.getBootMap(user.id) == null) {
+      final requestedRole =
+          (user.userMetadata?['requested_role'] ??
+                  user.userMetadata?['role_intent'])
+              ?.toString();
+      final provisionalRole = requestedRole == 'recruiter'
+          ? 'recruiter'
+          : 'seeker';
+      state = AuthSessionState(
+        isLoading: false,
+        profile: AppProfile(
+          id: user.id,
+          fullName: user.userMetadata?['full_name']?.toString() ?? 'User',
+          email: user.email ?? '',
+          activeRole: provisionalRole,
+          roles: [provisionalRole],
+        ),
+        featureFlags: state.featureFlags,
+      );
+    }
+
     try {
       final raw = await client.rpc('get_my_session_bootstrap');
       final boot = Map<String, dynamic>.from(raw as Map);
-      final flags = Map<String, dynamic>.from(boot['feature_flags'] as Map? ?? const {});
-
-      if (user == null) {
-        state = AuthSessionState(isLoading: false, featureFlags: flags);
-        return;
-      }
 
       final bootProf = boot['profile'];
-      final status = (bootProf is Map ? bootProf['account_status']?.toString() : null) ?? 'active';
+      final status =
+          (bootProf is Map ? bootProf['account_status']?.toString() : null) ??
+          'active';
       if (status != 'active') {
         await LocalAppCache.clearUser(user.id);
         state = _parseBootstrapState(user, boot);
@@ -160,8 +196,11 @@ class AuthController extends Notifier<AuthSessionState> {
       state = _parseBootstrapState(user, boot);
       unawaited(FcmTokenService.syncCurrentUserToken(client));
     } catch (_) {
-      if (user != null && state.profile == null) {
-        final intent = (user.userMetadata?['requested_role'] ?? user.userMetadata?['role_intent'])?.toString();
+      if (state.profile == null) {
+        final intent =
+            (user.userMetadata?['requested_role'] ??
+                    user.userMetadata?['role_intent'])
+                ?.toString();
         final safeRole = intent == 'recruiter' ? 'recruiter' : 'seeker';
         state = AuthSessionState(
           isLoading: false,
@@ -186,13 +225,17 @@ class AuthController extends Notifier<AuthSessionState> {
     try {
       await FcmTokenService(client).unregisterToken();
     } catch (_) {}
-    state = AuthSessionState(isLoading: false, featureFlags: state.featureFlags);
+    state = AuthSessionState(
+      isLoading: false,
+      featureFlags: state.featureFlags,
+    );
     await LocalAppCache.clearUser(prevUid);
     await client.auth.signOut();
   }
 }
 
-final authControllerProvider = NotifierProvider<AuthController, AuthSessionState>(AuthController.new);
+final authControllerProvider =
+    NotifierProvider<AuthController, AuthSessionState>(AuthController.new);
 
 class TaxonomyBundle {
   const TaxonomyBundle({
@@ -210,11 +253,21 @@ class TaxonomyBundle {
   final List<String> institutes;
   static TaxonomyBundle parseMap(Map<String, dynamic> map) {
     return TaxonomyBundle(
-      skills: List<String>.from((map['skills'] as List? ?? const []).map((e) => e.toString())),
-      cities: List<String>.from((map['cities'] as List? ?? const []).map((e) => e.toString())),
-      industries: List<String>.from((map['industries'] as List? ?? const []).map((e) => e.toString())),
-      departments: List<String>.from((map['departments'] as List? ?? const []).map((e) => e.toString())),
-      institutes: List<String>.from((map['institutes'] as List? ?? const []).map((e) => e.toString())),
+      skills: List<String>.from(
+        (map['skills'] as List? ?? const []).map((e) => e.toString()),
+      ),
+      cities: List<String>.from(
+        (map['cities'] as List? ?? const []).map((e) => e.toString()),
+      ),
+      industries: List<String>.from(
+        (map['industries'] as List? ?? const []).map((e) => e.toString()),
+      ),
+      departments: List<String>.from(
+        (map['departments'] as List? ?? const []).map((e) => e.toString()),
+      ),
+      institutes: List<String>.from(
+        (map['institutes'] as List? ?? const []).map((e) => e.toString()),
+      ),
     );
   }
 }
@@ -235,7 +288,8 @@ final taxonomyProvider = FutureProvider<TaxonomyBundle>((ref) async {
 String resolveNotificationPortalRole(AppProfile? profile) {
   if (profile == null) return 'guest';
   if (profile.isAdmin || profile.activeRole == 'admin') return 'admin';
-  if (profile.activeRole == 'recruiter' || profile.isRecruiter) return 'recruiter';
+  if (profile.activeRole == 'recruiter' || profile.isRecruiter)
+    return 'recruiter';
   return 'seeker';
 }
 
@@ -254,36 +308,42 @@ List<NotificationItem> filterNotificationsForPortalRole(
     'nvite',
     'offer_released',
   };
-  const recruiterOnlyTypes = {
-    'new_application',
-    'interview_confirmed',
-  };
+  const recruiterOnlyTypes = {'new_application', 'interview_confirmed'};
 
   return items.where((n) {
     final route = (n.actionRoute ?? '').trim();
     if (portalRole == 'recruiter') {
       if (seekerOnlyTypes.contains(n.type)) return false;
-      if (route.startsWith('/seeker') || route.startsWith('/admin')) return false;
+      if (route.startsWith('/seeker') || route.startsWith('/admin'))
+        return false;
       return true;
     }
     if (portalRole == 'admin') {
-      if (seekerOnlyTypes.contains(n.type) || recruiterOnlyTypes.contains(n.type)) return false;
-      if (route.startsWith('/seeker') || route.startsWith('/recruiter')) return false;
+      if (seekerOnlyTypes.contains(n.type) ||
+          recruiterOnlyTypes.contains(n.type))
+        return false;
+      if (route.startsWith('/seeker') || route.startsWith('/recruiter'))
+        return false;
       return true;
     }
     if (portalRole == 'seeker') {
       if (recruiterOnlyTypes.contains(n.type)) return false;
-      if (route.startsWith('/recruiter') || route.startsWith('/admin')) return false;
+      if (route.startsWith('/recruiter') || route.startsWith('/admin'))
+        return false;
       return true;
     }
     return false;
   }).toList();
 }
 
-final unreadNotificationsProvider = StreamProvider<List<NotificationItem>>((ref) {
+final unreadNotificationsProvider = StreamProvider<List<NotificationItem>>((
+  ref,
+) {
   final uid = ref.watch(authControllerProvider.select((a) => a.profile?.id));
   final portalRole = ref.watch(
-    authControllerProvider.select((a) => resolveNotificationPortalRole(a.profile)),
+    authControllerProvider.select(
+      (a) => resolveNotificationPortalRole(a.profile),
+    ),
   );
   if (uid == null || uid.isEmpty || portalRole == 'guest') {
     return Stream.value(const []);
@@ -303,7 +363,9 @@ final unreadNotificationsProvider = StreamProvider<List<NotificationItem>>((ref)
       );
 });
 
-final platformAnnouncementProvider = FutureProvider<Map<String, dynamic>>((ref) async {
+final platformAnnouncementProvider = FutureProvider<Map<String, dynamic>>((
+  ref,
+) async {
   final client = ref.read(supabaseClientProvider);
   final row = await client
       .from('system_settings')
@@ -317,7 +379,9 @@ final platformAnnouncementProvider = FutureProvider<Map<String, dynamic>>((ref) 
   return const {'enabled': false, 'title': '', 'message': ''};
 });
 
-final platformMaintenanceProvider = FutureProvider<Map<String, dynamic>>((ref) async {
+final platformMaintenanceProvider = FutureProvider<Map<String, dynamic>>((
+  ref,
+) async {
   final client = ref.read(supabaseClientProvider);
   final row = await client
       .from('system_settings')

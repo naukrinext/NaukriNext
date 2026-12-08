@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="How to delete a NaukriNext account and request review of associated data." />
+  <title>Account &amp; Data Deletion — NaukriNext</title>
+  <style>
+    :root { color-scheme:light; --bg:#f4f7fb; --card:#fff; --ink:#14213d; --muted:#52627a; --blue:#1455cc; --red:#a12b37; --line:#dce5f0; --soft:#fff4f3; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.72 system-ui,-apple-system,"Segoe UI",sans-serif; }
+    header { background:linear-gradient(125deg,#102b60,#1455cc 65%,#2888d8); color:#fff; padding:42px 20px; }
+    header div, main { width:min(100% - 32px, 860px); margin:auto; }
+    h1 { margin:.3rem 0; font-size:clamp(2rem,5vw,2.7rem); line-height:1.15; }
+    header p { margin:.5rem 0 0; color:#e7f0ff; }
+    main { padding:24px 0 54px; }
+    article { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:clamp(20px,5vw,40px); box-shadow:0 12px 35px #18345c0b; }
+    h2 { margin:2rem 0 .6rem; color:var(--blue); font-size:1.3rem; }
+    p,li { color:var(--muted); }
+    a { color:var(--blue); text-underline-offset:3px; }
+    strong { color:var(--ink); }
+    .notice { padding:16px 18px; border-left:4px solid var(--red); border-radius:8px; background:var(--soft); }
+    .contact { padding:18px 20px; background:#f1f6fc; border-radius:12px; }
+    footer { padding:20px; text-align:center; color:var(--muted); font-size:.9rem; }
+  </style>
+</head>
+<body>
+  <header><div>
+    <p>NaukriNext · Account controls</p>
+    <h1>Account &amp; Data Deletion</h1>
+    <p>Ways to delete a NaukriNext account and ask us to review information associated with it.</p>
+  </div></header>
+  <main><article>
+    <p><strong>App:</strong> NaukriNext &nbsp;·&nbsp; <strong>Android application ID:</strong> com.rct.naukrinext &nbsp;·&nbsp; <strong>Operator:</strong> RCT</p>
+    <h2>Option 1: Delete from the app</h2>
+    <ol>
+      <li>Open NaukriNext and sign in to the account you want to delete.</li>
+      <li>Open the account/profile menu and choose <strong>Delete Account</strong>. In the seeker profile, the action is also available under <strong>Profile → Privacy Shield → Delete Account</strong>.</li>
+      <li>Read the confirmation, then confirm permanent deletion. Do not confirm if you only want to sign out or pause profile visibility.</li>
+    </ol>
+    <p>The current self-service process requires a valid signed-in session and explicit confirmation. Administrator accounts are excluded from this self-service route and must be handled through the platform governance process.</p>
+    <h2>Option 2: Request help by email</h2>
+    <p>If you cannot sign in or have uninstalled the app, email us from the address registered to your account. Include the account email and say whether you are a job seeker or recruiter. Do not email your password, sign-in code, full card/bank details, or identity documents unless we give you a secure method and explain why they are necessary. We may ask for reasonable proof that you control the account before acting.</p>
+    <div class="contact"><strong>Email:</strong> <a href="mailto:ramchait2technologies@gmail.com?subject=NaukriNext%20account%20deletion%20request">ramchait2technologies@gmail.com</a><br /><strong>Phone:</strong> <a href="tel:+919441308275">+91 94413 08275</a><br /><strong>Request review target:</strong> We aim to review verified email requests within 7 business days. Requests requiring additional identity checks or legal review may take longer; we will communicate if more information is needed.</div>
+    <h2>What the self-service deletion currently does</h2>
+    <p>After confirmation, the current deletion function removes the authentication account, deletes registered push-token rows, attempts to remove files under your account's user-ID folder from the <strong>avatars</strong>, <strong>resumes</strong>, and <strong>profile-videos</strong> storage buckets, and relies on configured database relationships to cascade-delete related records. File or database deletion can fail or be incomplete; if the app reports an error, contact us rather than assuming the request succeeded.</p>
+    <h2>Important limits and data that may need separate review</h2>
+    <div class="notice"><strong>Account deletion does not guarantee that every item everywhere is erased.</strong> The current self-service function does not explicitly remove files from every storage bucket or every organization-level record. Organization workspaces and company information may remain after an individual member's account is deleted. Verification documents, offer files, message attachments, or information held in an employer's own systems may require separate review or may be retained by that employer. Recipient-held copies, provider backups, limited security records, and information retained under legal obligations may also remain for a period. We do not control copies independently made by other users or organizations.</div>
+    <p>If you want us to review a remaining organization, file, or record, send a separate email and describe it as specifically as possible. We will verify the request, assess applicable legal and operational requirements, and explain what can be removed or why something must remain. Please contact the employer directly about copies held in its independent systems.</p>
+    <h2>What happens to information after a request</h2>
+    <ul>
+      <li>You may lose access to your profile, applications, saved items, and hiring conversations after successful deletion.</li>
+      <li>Information already shared with an employer, recruiter, conversation participant, or other recipient may have been copied or retained outside your account.</li>
+      <li>Public-facing company or community material may not be removed by deleting an individual account if it belongs to or is controlled by an organization or other contributor.</li>
+      <li>Where information must be retained for security, dispute resolution, or legal compliance, access and use will be limited to that purpose as applicable.</li>
+    </ul>
+    <p>For more detail, read the <a href="/privacy-policy.html">NaukriNext Privacy Policy</a> and <a href="/terms-of-service.html">Terms of Service</a>.</p>
+  </article></main>
+  <footer>NaukriNext · Account &amp; Data Deletion</footer>
+</body>
+</html>

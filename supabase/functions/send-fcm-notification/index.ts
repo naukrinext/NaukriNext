@@ -85,6 +85,9 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+  if (req.method !== "POST") {
+    return jsonResponse({ error: "Method not allowed" }, 405);
+  }
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -132,16 +135,24 @@ Deno.serve(async (req: Request) => {
     const targetUserId = String(record.user_id ?? "");
     const title = String(record.title ?? "NaukriNext Alert").slice(0, 140);
     const messageBody = String(record.body ?? "").slice(0, 300);
-    const route = String(record.action_route ?? "/seeker").slice(0, 200);
+    const requestedRoute = String(record.action_route ?? "").slice(0, 200);
+    const route = /^\/(seeker|recruiter)(\/|$)/.test(requestedRoute) && !requestedRoute.includes("\\")
+      ? requestedRoute
+      : "/seeker";
 
     if (!targetUserId) {
       return jsonResponse({ error: "user_id is required" }, 400);
     }
 
-    const { data: tokenRows } = await adminClient
+    const { data: tokenRows, error: tokenError } = await adminClient
       .from("user_fcm_tokens")
       .select("id, token")
       .eq("user_id", targetUserId);
+
+    if (tokenError) {
+      console.error("Could not load FCM tokens", tokenError.message);
+      return jsonResponse({ error: "Could not load notification devices" }, 500);
+    }
 
     if (!tokenRows || tokenRows.length === 0) {
       return jsonResponse({ ok: true, sent: 0, reason: "No registered FCM tokens" });
@@ -151,6 +162,7 @@ Deno.serve(async (req: Request) => {
     const fcmEndpoint = `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`;
 
     let sent = 0;
+    let failed = 0;
     const staleIds: number[] = [];
 
     for (const row of tokenRows as { id: number; token: string }[]) {
@@ -164,10 +176,14 @@ Deno.serve(async (req: Request) => {
           message: {
             token: row.token,
             notification: { title, body: messageBody },
-            data: { action_route: route },
+            data: {
+              action_route: route,
+              notification_id: String(record.id ?? ""),
+              notification_type: String(record.type ?? "general").slice(0, 80),
+            },
             android: {
               priority: "high",
-              notification: { channel_id: "naukrinext_alerts" },
+              notification: { channel_id: "naukrinext_alerts", sound: "default" },
             },
           },
         }),
@@ -176,7 +192,11 @@ Deno.serve(async (req: Request) => {
         sent++;
       } else {
         const errText = await resp.text();
-        if (resp.status === 404 || errText.includes("UNREGISTERED") || errText.includes("INVALID_ARGUMENT")) {
+        console.error(`FCM send failed (${resp.status}) for token row ${row.id}: ${errText.slice(0, 500)}`);
+        failed++;
+        // INVALID_ARGUMENT can indicate a malformed message; only prune a token when
+        // FCM explicitly says the registration is no longer valid.
+        if (errText.includes("UNREGISTERED")) {
           staleIds.push(row.id);
         }
       }
@@ -186,7 +206,10 @@ Deno.serve(async (req: Request) => {
       await adminClient.from("user_fcm_tokens").delete().in("id", staleIds);
     }
 
-    return jsonResponse({ ok: true, sent, pruned: staleIds.length });
+    return jsonResponse(
+      { ok: failed === 0, sent, failed, pruned: staleIds.length },
+      failed === 0 ? 200 : 502,
+    );
   } catch (err) {
     console.error("send-fcm-notification error", err);
     return jsonResponse({ error: "Push dispatch failed" }, 500);

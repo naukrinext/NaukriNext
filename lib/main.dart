@@ -6,6 +6,7 @@ import 'app/router.dart';
 import 'app/theme/naukri_theme.dart';
 import 'core/cache/local_cache.dart';
 import 'core/config/supabase_config.dart';
+import 'core/providers/supabase_providers.dart';
 import 'core/services/fcm_token_service.dart';
 import 'core/ui/app_messenger.dart';
 import 'core/utils/web_platform.dart';
@@ -33,6 +34,11 @@ class NaukriNextApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(appRouterProvider);
+    final auth = ref.watch(authControllerProvider);
+    FcmTokenService.setRouteHandler(
+      (route) => router.go(route),
+      isReady: !auth.isLoading,
+    );
     return MaterialApp.router(
       title: 'NaukriNext · Jobs, Resdex & Hiring Suite',
       debugShowCheckedModeBanner: false,

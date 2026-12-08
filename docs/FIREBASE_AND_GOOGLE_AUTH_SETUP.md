@@ -10,6 +10,24 @@ Follow these exact steps to connect your Firebase project, Google Cloud OAuth cr
 
 ---
 
+# Firebase Cloud Messaging setup for NaukriNext
+
+This project uses Firebase **only for Firebase Cloud Messaging (FCM) push notifications**. NaukriNext authentication is handled by Supabase Auth; Firebase Authentication, Firebase Google Sign-In, OAuth client IDs, and signing SHA fingerprints are not prerequisites for FCM.
+
+Use the dedicated, current, detailed guide: [FIREBASE_FCM_SETUP.md](FIREBASE_FCM_SETUP.md).
+
+## Current connection status
+
+The repository includes FlutterFire dependencies and code for FCM token registration, token refresh, foreground/background message handling, and a server-side FCM HTTP v1 sender. The Android Gradle project conditionally applies the Google Services plugin when `android/app/google-services.json` is present.
+
+At the last workspace check on December 8, 2026, `android/app/google-services.json` was **not present**. Therefore Firebase is **not yet verified as connected**. The project still requires the correct Firebase Android app configuration, Supabase database migration, Firebase service-account secrets in Supabase, deployed Edge Function, and configured Database Webhook. See the dedicated guide for the full setup and end-to-end testing checklist.
+
+## Google OAuth is separate
+
+The former Google Auth setup instructions are intentionally not mixed with FCM setup. If you choose to offer Google account sign-in, configure it separately through Supabase Auth and Google Cloud OAuth. It does not configure or enable Firebase push notifications.
+
+---
+
 ## Part 1: Generate Release Upload Keystore & SHA Fingerprints
 
 Google Sign-In and Firebase on Android require the **SHA-1** and **SHA-256** fingerprints of **both** your debug key (for local testing) and your release/Play App Signing key.
@@ -131,3 +149,14 @@ storeFile=../upload-keystore.jks
 3. Tap **Sign in with Google** on the Auth screen -> browser opens Google account chooser -> returns smoothly via `com.rct.naukrinext://login-callback` -> lands on Seeker Onboarding (new user) or Home (existing user), and device token is saved into `public.user_fcm_tokens`.
 4. Test **Experience Save** on Seeker Profile -> save succeeds cleanly without any red `_dependents.isEmpty` error.
 5. Test **Account Deletion** (`Profile -> Privacy Shield -> Delete Account`) with a disposable test user -> confirms user + profile + storage cleanup via the deployed `delete-my-account` Edge Function.
+
+---
+
+# Authentication and push setup guides
+
+This legacy combined guide has been superseded because Google OAuth and Firebase Cloud Messaging are separate systems in NaukriNext.
+
+- **Google sign-in (Supabase OAuth) for web + Android:** [GOOGLE_AUTH_SETUP.md](GOOGLE_AUTH_SETUP.md). Includes the `403: org_internal` fix, Google OAuth audience, Supabase callbacks, and platform-specific testing.
+- **Firebase Cloud Messaging (push only):** [FIREBASE_FCM_SETUP.md](FIREBASE_FCM_SETUP.md). Includes Firebase app configuration, service-account secrets, Supabase webhook setup, and end-to-end push testing.
+
+Do not use this old guide's mixed setup steps. The app uses Supabase Auth for login; Firebase is only for push notifications.
