@@ -4,7 +4,7 @@ Everything in the app codebase is already wired for `com.rct.naukrinext`:
 - `firebase_core` + `firebase_messaging` in `pubspec.yaml`, `FcmTokenService.initialize()`, background/foreground handlers, and automatic token sync on sign-in in [fcm_token_service.dart](file:///C:/SIVA%20FILES/NaukriNext/lib/core/services/fcm_token_service.dart)
 - Conditional `com.google.gms.google-services` Gradle wiring in `android/app/build.gradle.kts` (gracefully skips if `google-services.json` is not present yet)
 - Server-side FCM HTTP v1 Edge Function at [send-fcm-notification/index.ts](file:///C:/SIVA%20FILES/NaukriNext/supabase/functions/send-fcm-notification/index.ts)
-- Google Sign-In OAuth button (`com.rct.naukrinext://login-callback` + `/login-callback` route handler) and deep database security migration at [202612080001_deep_security_lockdown.sql](file:///C:/SIVA%20FILES/NaukriNext/supabase/migrations/202612080001_deep_security_lockdown.sql)
+- Web Google OAuth (`/login-callback` route handler; Android Google sign-in is temporarily disabled) and deep database security migration at [202612080001_deep_security_lockdown.sql](file:///C:/SIVA%20FILES/NaukriNext/supabase/migrations/202612080001_deep_security_lockdown.sql)
 
 Follow these exact steps to connect your Firebase project, Google Cloud OAuth credentials, and Supabase Dashboard.
 
@@ -28,9 +28,9 @@ The former Google Auth setup instructions are intentionally not mixed with FCM s
 
 ---
 
-## Part 1: Generate Release Upload Keystore & SHA Fingerprints
+## Part 1: Generate Release Upload Keystore
 
-Google Sign-In and Firebase on Android require the **SHA-1** and **SHA-256** fingerprints of **both** your debug key (for local testing) and your release/Play App Signing key.
+The upload keystore is required to sign Android releases. SHA fingerprints are not required for the current Supabase-hosted web Google sign-in or FCM setup. Android Google sign-in is temporarily disabled; if it is re-enabled later, review the OAuth provider's current Android requirements separately.
 
 ### 1.1 Create Your Release Upload Keystore (run once, back up securely!)
 ```powershell
@@ -102,7 +102,7 @@ storeFile=../upload-keystore.jks
 
 ---
 
-## Part 3: Configure Google Auth (OAuth 2.0 + Supabase)
+## Part 3: Configure Google Auth for web (OAuth 2.0 + Supabase)
 
 1. Open [Google Cloud Console -> APIs & Services -> Credentials](https://console.cloud.google.com/apis/credentials) for the same GCP project as Firebase.
 2. Configure **OAuth consent screen**:
@@ -111,8 +111,8 @@ storeFile=../upload-keystore.jks
    - **User support email:** `ramchait2technologies@gmail.com`
    - **Developer contact email:** `ramchait2technologies@gmail.com`
    - **Official contact phone:** `+91 94413 08275`
-   - **Authorized domains:** `supabase.co` (and your privacy-policy hosting domain, e.g. `YOUR-DOMAIN.com` or `github.io`)
-   - **App domain / Privacy Policy link:** Hosted HTTPS URL to `privacy-policy.html`
+   - **Authorized domains:** `supabase.co` and `naukrinext.in` after the custom domain is verified
+   - **App domain / Privacy Policy link:** `https://naukrinext.in/privacy-policy.html` after DNS and Vercel setup
    - **Publish status:** Click **Publish App** before Play Store review *(if left in "Testing", external Play reviewers get `Access blocked: App hasn't completed Google verification`!).*
 3. Create **Web Application OAuth 2.0 Client ID** *(used by Supabase Auth)*:
    - **Name:** `NaukriNext Supabase Web Auth`
@@ -121,18 +121,14 @@ storeFile=../upload-keystore.jks
    - **Authorized redirect URIs:**
      - `https://vcbytyappxbhekqmramg.supabase.co/auth/v1/callback`
    - Copy the **Client ID** and **Client Secret**.
-4. Also create / verify **Android OAuth 2.0 Client ID** in Google Cloud Console:
-   - **Package name:** `com.rct.naukrinext`
-   - **SHA-1 certificate fingerprints:** Add entries for Debug, Upload Keystore, and Google Play App Signing Certificate.
-5. Open **Supabase Dashboard** (Project: `vcbytyappxbhekqmramg`):
+4. Open **Supabase Dashboard** (Project: `vcbytyappxbhekqmramg`):
    - Go to **Authentication -> Sign In / Providers -> Google**:
      - Toggle **Enable Sign in with Google** ON.
      - Paste **Client ID** and **Client Secret** from Step 3.
    - Go to **Authentication -> URL Configuration**:
      - Add to **Redirect URLs**:
-       - `com.rct.naukrinext://login-callback`
        - `http://localhost:*` *(only if testing locally on web)*
-       - `https://YOUR-DOMAIN.com/**` *(if hosting Flutter web)*
+       - `https://naukrinext.in/login-callback` *(after DNS and Vercel setup)*
    - *(Recommended Security Setting flagged by Supabase Advisor)* Go to **Authentication -> Sign In / Providers -> Email** (or Auth Security settings) and enable **Prevent use of leaked passwords (HaveIBeenPwned)**.
 
 ---
@@ -142,11 +138,11 @@ storeFile=../upload-keystore.jks
 1. **Apply the Deep Database & Storage Security Migration (`202612080001`):**
    - Open Supabase Dashboard (`vcbytyappxbhekqmramg`) -> **SQL Editor**, paste and run [202612080001_deep_security_lockdown.sql](file:///C:/SIVA%20FILES/NaukriNext/supabase/migrations/202612080001_deep_security_lockdown.sql) (or run `npx supabase db push` after linking the project).
    - Also confirm **Prevent use of leaked passwords (HaveIBeenPwned)** is toggled ON in **Authentication -> Security / Email Provider**.
-2. Build & install on a real Android device or Play-Store-image emulator:
+2. Build & install on a real Android device or Play-Store-image emulator. Android Google sign-in is disabled for now; verify email/password sign-in and FCM separately:
    ```powershell
    flutter run --dart-define=SUPABASE_URL=https://vcbytyappxbhekqmramg.supabase.co --dart-define=SUPABASE_ANON_KEY=YOUR_KEY
    ```
-3. Tap **Sign in with Google** on the Auth screen -> browser opens Google account chooser -> returns smoothly via `com.rct.naukrinext://login-callback` -> lands on Seeker Onboarding (new user) or Home (existing user), and device token is saved into `public.user_fcm_tokens`.
+3. Use email/password sign-in on Android (Google sign-in is temporarily disabled), grant notifications when prompted, and verify the device token is saved into `public.user_fcm_tokens`.
 4. Test **Experience Save** on Seeker Profile -> save succeeds cleanly without any red `_dependents.isEmpty` error.
 5. Test **Account Deletion** (`Profile -> Privacy Shield -> Delete Account`) with a disposable test user -> confirms user + profile + storage cleanup via the deployed `delete-my-account` Edge Function.
 
@@ -156,7 +152,7 @@ storeFile=../upload-keystore.jks
 
 This legacy combined guide has been superseded because Google OAuth and Firebase Cloud Messaging are separate systems in NaukriNext.
 
-- **Google sign-in (Supabase OAuth) for web + Android:** [GOOGLE_AUTH_SETUP.md](GOOGLE_AUTH_SETUP.md). Includes the `403: org_internal` fix, Google OAuth audience, Supabase callbacks, and platform-specific testing.
+- **Google sign-in (Supabase OAuth) for web:** [GOOGLE_AUTH_SETUP.md](GOOGLE_AUTH_SETUP.md). Android Google sign-in is temporarily disabled; the guide includes the `403: org_internal` fix and custom-domain web callback setup.
 - **Firebase Cloud Messaging (push only):** [FIREBASE_FCM_SETUP.md](FIREBASE_FCM_SETUP.md). Includes Firebase app configuration, service-account secrets, Supabase webhook setup, and end-to-end push testing.
 
 Do not use this old guide's mixed setup steps. The app uses Supabase Auth for login; Firebase is only for push notifications.

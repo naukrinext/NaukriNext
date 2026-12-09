@@ -12,9 +12,9 @@ Use this file as a **field-by-field answer sheet** when creating and submitting 
      - **Official Phone:** `+91 94413 08275`
      - **Developer / Entity:** `RCT`
    - Deploy `docs/privacy-policy.html` and `docs/delete-account.html` to HTTPS hosting (e.g., GitHub Pages, Cloudflare Pages, Vercel, Netlify, or your domain).
-   - Example resulting URLs (replace `YOUR-DOMAIN.com` with your hosted URL):
-     - Privacy Policy URL: `https://YOUR-DOMAIN.com/privacy-policy.html`
-     - Delete Account URL: `https://YOUR-DOMAIN.com/delete-account.html`
+   - Intended production URLs (only after `naukrinext.in` is configured and serving the pages):
+     - Privacy Policy URL: `https://naukrinext.in/privacy-policy.html`
+     - Delete Account URL: `https://naukrinext.in/delete-account.html`
 
 2. **Generate Upload Keystore & Configure Signing**
    ```powershell
@@ -26,11 +26,20 @@ Use this file as a **field-by-field answer sheet** when creating and submitting 
    - Place `google-services.json` into `android/app/google-services.json` (Android build applies the plugin automatically when the file exists).
    - Enable **Leaked Password Protection (HaveIBeenPwned)** in Supabase Dashboard -> Authentication -> Providers / Security.
 
-4. **Build Production Android App Bundle (`.aab`) with Obfuscation Symbols**
+4. **Verify the Android build toolchain**
+   - Install Android SDK Platform 37 and use JDK 21. AGP 9.3.1's release lint requires Java 21; JDK 17 can fail with `NoSuchMethodError: java.util.List.removeLast()`.
+   - If Flutter selects another JDK, configure the JDK 21 installation folder and verify it:
+     ```powershell
+     flutter config --jdk-dir="C:\path\to\jdk-21"
+     flutter doctor -v
+     ```
+   - The app compiles against SDK 37; its target SDK remains controlled by the Flutter configuration.
+
+5. **Build Production Android App Bundle (`.aab`) with Obfuscation Symbols**
    ```powershell
    flutter build appbundle --release `
      --dart-define=SUPABASE_URL=https://vcbytyappxbhekqmramg.supabase.co `
-     --dart-define=SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY `
+     --dart-define=SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY `
      --obfuscate --split-debug-info=build\debug-info
    ```
    - Upload artifact: `build\app\outputs\bundle\release\app-release.aab`
@@ -86,7 +95,7 @@ SAFE & SECURE BY DESIGN:
 | **Tags** | `Job search`, `Business`, `Productivity`, `Career`, `Networking` *(choose available Play tags)* |
 | **Email** | `ramchait2technologies@gmail.com` *(publicly shown on Play Store)* |
 | **Phone number** | `+91 94413 08275` |
-| **Website** | `https://YOUR-DOMAIN.com` *(or your hosted Privacy Policy / landing page URL)* |
+| **Website** | `https://naukrinext.in` *(once DNS and Vercel domain assignment are complete)* |
 | **App icon** | `512 x 512 px` PNG (32-bit, max 1024 KB, no alpha transparency edge issues) |
 | **Feature graphic** | `1024 x 500 px` PNG/JPEG |
 | **Phone screenshots** | `2 to 8` screenshots (16:9 or 9:16, min 320 px, recommended `1080 x 1920 px`) showing: (1) Job Search, (2) Job Detail + ATS Match, (3) Seeker Profile, (4) Applications Tracker, (5) Recruiter ATS Pipeline |
@@ -99,7 +108,7 @@ SAFE & SECURE BY DESIGN:
 Open **Monitor and improve -> Policy and programs -> App content** and complete all declarations below:
 
 ### A. Privacy Policy
-- **Privacy policy URL:** `https://YOUR-DOMAIN.com/privacy-policy.html`
+- **Privacy policy URL:** `https://naukrinext.in/privacy-policy.html` *(after the domain is live)*
 
 ### B. App Access
 > **CRITICAL:** Because NaukriNext has sign-in walls for Seeker Profiles, Applications, and Recruiter ATS, **you MUST select "All or some functionality is restricted"** and provide a real working reviewer test account! Otherwise Google Play reviewers will reject the app under *Broken / Login-walled Functionality*.
@@ -107,10 +116,10 @@ Open **Monitor and improve -> Policy and programs -> App content** and complete 
 1. Select: **`All or some functionality is restricted`**
 2. Click **Add new instructions** (`Seeker Demo Reviewer`):
    - **Instruction name:** `Job Seeker Reviewer Account`
-   - **Username / Email:** Create a real confirmed user in Supabase Auth (e.g., `playreview.seeker@YOUR-DOMAIN.com`) and complete its Seeker onboarding once before submitting!
+   - **Username / Email:** Create a real confirmed user in Supabase Auth and complete its Seeker onboarding once before submitting!
    - **Password:** `<STRONG_REVIEW_PASSWORD>`
    - **Any other instructions:**
-     `Sign in on the Login screen with the email and password above (or tap "Browse Jobs as Guest" first, then Sign In). Do NOT modify/delete the reviewer account until review completes. Google Sign-In is also available.`
+     `On Android, sign in on the Login screen with the email and password above (or tap "Browse Jobs as Guest" first, then Sign In). Google sign-in is currently disabled in the Android app. Do NOT modify/delete the reviewer account until review completes.`
 3. *(Recommended)* Add a second instruction (`Recruiter Reviewer Account`) or explain how reviewers can test Recruiter flows with a pre-verified demo organization in Supabase (`kyc_status = 'verified'`).
 
 ### C. Ads
@@ -156,9 +165,9 @@ Open **App content -> Data safety**:
 1. **Does your app collect or share any of the required user data types?** -> **`Yes`**
 2. **Is all of the user data collected by your app encrypted in transit?** -> **`Yes`** *(HTTPS/TLS only; `usesCleartextTraffic="false"`)*
 3. **Do you provide a way for users to request that their data is deleted?**
-   - **Account creation method supported?** -> **`Yes`** (Email/Password + Google OAuth)
+   - **Account creation method supported?** -> **`Yes`** (Email/Password on Android; Google OAuth is currently available on web only)
    - **In-app deletion path:** **`Yes`** (*Profile -> Privacy Shield -> Delete Account* and *Account Menu -> Delete Account*)
-   - **Delete account URL:** `https://YOUR-DOMAIN.com/delete-account.html`
+   - **Delete account URL:** `https://naukrinext.in/delete-account.html` *(after the domain is live)*
    - **Data deletion options:** Check **`Allow users to delete both their account and their associated data in-app`** AND **`Provide a web link resource for users to request deletion`**
 4. **Independent Security Review (MASA badge):** `No` (unless you pay an authorized lab for MASA verification)
 

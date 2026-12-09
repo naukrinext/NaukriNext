@@ -52,7 +52,7 @@ For a device list, use `flutter devices`. Local web OAuth must be allowlisted in
 1. Confirm the application points to the intended Supabase project. The checked-in default currently targets project reference `vcbytyappxbhekqmramg`.
 2. Ensure the project's database migrations have been applied using the team's approved migration workflow.
 3. Configure Supabase Auth providers, Site URL, redirect allowlist, storage policies, and server-side Edge Function secrets in the Supabase Dashboard.
-4. Configure the production Site URL as `https://naukrinext.vercel.app` unless the project has moved to a custom domain.
+4. Configure the intended production Site URL as `https://naukrinext.in` after the domain is attached to Vercel and DNS/HTTPS are active.
 5. Add redirect allowlist entries required by the features being used. For Google OAuth, the values are listed in [Google Auth setup](docs/GOOGLE_AUTH_SETUP.md).
 
 Do not run schema migrations against production without confirming the project reference, reviewing the SQL, and following the team's backup/change process.
@@ -65,7 +65,7 @@ Do not run schema migrations against production without confirming the project r
 flutter run -d chrome
 ```
 
-Web OAuth returns to the current origin at `/login-callback`, then the Flutter app restores the Supabase session. Supabase must allowlist the full callback origin/path. Production is `https://naukrinext.vercel.app/login-callback`.
+Web OAuth returns to the current origin at `/login-callback`, then the Flutter app restores the Supabase session. Supabase must allowlist the full callback origin/path. Intended production callback: `https://naukrinext.in/login-callback` after DNS and Vercel domain setup.
 
 ### Android
 
@@ -73,11 +73,11 @@ Web OAuth returns to the current origin at `/login-callback`, then the Flutter a
 flutter run -d <android-device-id>
 ```
 
-The Android application ID is `com.rct.naukrinext`. The Google OAuth callback deep link is `com.rct.naukrinext://login-callback`; the Android manifest intent filter and Supabase redirect allowlist must both contain that exact scheme/host.
+The Android application ID is `com.rct.naukrinext`. Google sign-in is temporarily disabled on Android; use email/password. The Google OAuth callback deep link `com.rct.naukrinext://login-callback` remains in the manifest for possible future re-enablement.
 
-## Google sign-in for web and Android
+## Google sign-in for web
 
-NaukriNext uses **Supabase Auth's hosted Google OAuth** on both web and Android. The app does not directly use the Google JavaScript SDK, Firebase Authentication, or native `google_sign_in` for this path.
+NaukriNext currently uses **Supabase Auth's hosted Google OAuth on web only**. Android Google sign-in is temporarily disabled; the app does not directly use the Google JavaScript SDK, Firebase Authentication, or native `google_sign_in` for this path.
 
 ### Fix `403: org_internal`
 
@@ -88,10 +88,10 @@ NaukriNext uses **Supabase Auth's hosted Google OAuth** on both web and Android.
 5. While the app is in **Testing**, add the exact testing Google accounts to **Test users**. For public access, publish the External app and complete any Google branding/verification requirements.
 6. Create/use one Google OAuth **Web application** client and configure its Google authorized redirect URI to `https://<SUPABASE_PROJECT_REF>.supabase.co/auth/v1/callback`.
 7. Put that Web client ID and secret in **Supabase → Authentication → Sign In / Providers → Google**.
-8. In **Supabase → Authentication → URL Configuration**, set the production Site URL and allowlist the Vercel web callback plus Android deep link (and the exact local web callback during development).
-9. Test from both a browser and an Android device using an account outside the Cloud project's Workspace organization.
+8. In **Supabase → Authentication → URL Configuration**, set the production Site URL to `https://naukrinext.in` after it is live, and allowlist `https://naukrinext.in/login-callback` plus the exact local web callback during development.
+9. Test web sign-in using an account outside the Cloud project's Workspace organization. On Android, verify email/password sign-in instead.
 
-The Android Supabase-hosted OAuth flow does not need a separate native Android OAuth client or SHA certificate fingerprint merely to sign in. Google returns to Supabase first; Supabase then redirects to the app platform callback.
+If Android Google sign-in is re-enabled later, Google returns to Supabase first; Supabase then redirects to the Android callback. The Android callback is not currently used by the app.
 
 Detailed console paths, exact callback values, test steps, verification caveats, and error diagnosis are in [docs/GOOGLE_AUTH_SETUP.md](docs/GOOGLE_AUTH_SETUP.md).
 
@@ -134,7 +134,7 @@ Copy-Item web\vercel.json,web\privacy-policy.html,web\delete-account.html -Desti
 vercel deploy build\web --prod
 ```
 
-Production site: [https://naukrinext.vercel.app](https://naukrinext.vercel.app). OAuth callback: [https://naukrinext.vercel.app/login-callback](https://naukrinext.vercel.app/login-callback). Legal pages: [privacy policy](https://naukrinext.vercel.app/privacy-policy.html) and [account deletion](https://naukrinext.vercel.app/delete-account.html).
+Intended production site: [https://naukrinext.in](https://naukrinext.in). OAuth callback: [https://naukrinext.in/login-callback](https://naukrinext.in/login-callback). Legal pages: [privacy policy](https://naukrinext.in/privacy-policy.html) and [account deletion](https://naukrinext.in/delete-account.html). The domain currently needs to be pointed at the Vercel project.
 
 Vercel login/deploy permissions are managed by the deployment account. Do not copy deployment tokens into this repository.
 
@@ -147,7 +147,7 @@ flutter test
 
 Also test the actual browser and Android flows; unit tests do not validate Google Cloud audience settings, Workspace policy, Supabase Dashboard secrets, live webhooks, Firebase credentials, OS notification permission, or FCM delivery.
 
-For Google sign-in test the existing consumer Gmail account against both web and Android. For FCM use a disposable account/device and inspect only token presence and timestamps in Supabase—never paste raw device tokens into issues or chat.
+For Google sign-in test the existing consumer Gmail account on web. For Android, test email/password authentication. For FCM use a disposable account/device and inspect only token presence and timestamps in Supabase—never paste raw device tokens into issues or chat.
 
 ## Repository map
 
@@ -190,8 +190,8 @@ Start with [docs/FIREBASE_FCM_SETUP.md](docs/FIREBASE_FCM_SETUP.md): verify Fire
 
 ## Privacy and deletion
 
-- Privacy policy: [https://naukrinext.vercel.app/privacy-policy.html](https://naukrinext.vercel.app/privacy-policy.html)
-- Account deletion: [https://naukrinext.vercel.app/delete-account.html](https://naukrinext.vercel.app/delete-account.html)
+- Privacy policy: [https://naukrinext.in/privacy-policy.html](https://naukrinext.in/privacy-policy.html)
+- Account deletion: [https://naukrinext.in/delete-account.html](https://naukrinext.in/delete-account.html)
 - Support: `ramchait2technologies@gmail.com` · `+91 94413 08275`
 #   N a u k r i N e x t 
  

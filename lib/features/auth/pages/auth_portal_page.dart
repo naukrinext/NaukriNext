@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -40,6 +41,9 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
   bool _awaitingEmailConfirm = false;
   bool _loading = false;
   bool _obscure = true;
+
+  bool get _supportsGoogleSignIn =>
+      kIsWeb || defaultTargetPlatform != TargetPlatform.android;
 
   @override
   void initState() {
@@ -140,6 +144,7 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
   }
 
   Future<void> _signInWithGoogle() async {
+    if (!_supportsGoogleSignIn) return;
     if (_loading) return;
     if (_isRegister && _roleIntent == 'recruiter') {
       showAppSnackBar(
@@ -181,7 +186,7 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
   }
 
   Future<void> _openLegalPage(String path) async {
-    final uri = Uri.https('naukrinext.vercel.app', path);
+    final uri = Uri.https('naukrinext.in', path);
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
@@ -592,53 +597,54 @@ class _AuthPortalPageState extends ConsumerState<AuthPortalPage> {
                           ),
                   ),
                 ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    const Expanded(child: Divider()),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Text(
-                        'or',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: NaukriColors.slateText,
+                if (_supportsGoogleSignIn) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      const Expanded(child: Divider()),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text(
+                          'or',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: NaukriColors.slateText),
                         ),
                       ),
-                    ),
-                    const Expanded(child: Divider()),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  height: 46,
-                  child: OutlinedButton(
-                    onPressed: _loading ? null : _signInWithGoogle,
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: NaukriColors.navyInk,
-                      side: const BorderSide(color: NaukriColors.hairline),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const _GoogleLogoIcon(size: 18),
-                        const SizedBox(width: 10),
-                        Flexible(
-                          child: Text(
-                            _isRegister
-                                ? (_roleIntent == 'recruiter'
-                                      ? 'Company Email Required for Employers'
-                                      : 'Continue with Google (Job Seeker)')
-                                : 'Sign in with Google',
-                            overflow: TextOverflow.ellipsis,
+                      const Expanded(child: Divider()),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: OutlinedButton(
+                      onPressed: _loading ? null : _signInWithGoogle,
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: NaukriColors.navyInk,
+                        side: const BorderSide(color: NaukriColors.hairline),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const _GoogleLogoIcon(size: 18),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              _isRegister
+                                  ? (_roleIntent == 'recruiter'
+                                        ? 'Company Email Required for Employers'
+                                        : 'Continue with Google (Job Seeker)')
+                                  : 'Sign in with Google',
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 14),
                 Text(
                   'Support & Privacy (${AppContactConfig.developerName}): ${AppContactConfig.supportEmail} · ${AppContactConfig.supportPhone}',

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -709,6 +711,22 @@ void main() {
     await tester.pump();
     expect(find.textContaining('Admin'), findsNothing);
     expect(find.textContaining('ADMIN CONSOLE'), findsNothing);
+  });
+
+  testWidgets('Google sign-in is hidden on Android', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: buildOverrides(const AuthSessionState(isLoading: false)),
+        child: const MaterialApp(home: AuthPortalPage(initialMode: 'login')),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Sign in with Google'), findsNothing);
+    expect(find.text('Login to Naukri Next'), findsOneWidget);
   });
 
   testWidgets('Mobile Inbox empty states are centered & tabs do not clip horizontally', (tester) async {
